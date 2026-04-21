@@ -1,0 +1,14 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npx create-next-app@14 . --typescript --tailwind --eslint --src-dir --app --no-turbopack --import-alias \"@/*\" --use-npm)",
+      "Read(//Users/trist/Documents/Ink & Proof/**)",
+      "Bash(npx create-next-app@14 ink-and-proof-tmp --typescript --tailwind --eslint --src-dir --app --no-turbopack --import-alias \"@/*\" --use-npm)",
+      "Bash(rsync -a --exclude='.git' ink-and-proof-tmp/ ink-and-proof/)",
+      "Bash(rm -rf ink-and-proof-tmp)",
+      "Bash(npm install *)",
+      "Bash(npx shadcn@latest init --defaults)",
+      "Bash(npx tsc *)"
+    ]
+  }
+}
