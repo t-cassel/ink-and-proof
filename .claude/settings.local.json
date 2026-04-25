@@ -8,7 +8,21 @@
       "Bash(rm -rf ink-and-proof-tmp)",
       "Bash(npm install *)",
       "Bash(npx shadcn@latest init --defaults)",
-      "Bash(npx tsc *)"
+      "Bash(npx tsc *)",
+      "Bash(npm run *)",
+      "Bash(curl -s -o /dev/null -w \"%{http_code}\" http://localhost:3001/login)",
+      "Bash(pkill -f \"next dev\")",
+      "Read(//private/tmp/**)",
+      "Bash(npx next *)",
+      "Bash(npm ls *)",
+      "Bash(supabase --version)",
+      "Bash(brew install *)",
+      "Bash(supabase init *)",
+      "Bash(supabase db *)",
+      "Bash(supabase link *)",
+      "Bash(echo \"PID: $!\")",
+      "Bash(node *)",
+      "Bash(curl *)"
     ]
   }
 }
