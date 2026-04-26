@@ -6,12 +6,12 @@ import StarterKit from "@tiptap/starter-kit";
 import Typography from "@tiptap/extension-typography";
 import Placeholder from "@tiptap/extension-placeholder";
 import CharacterCount from "@tiptap/extension-character-count";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 interface EditorProps {
   initialContent?: JSONContent | null;
-  /** Called every 10 s when content has changed since last save. */
-  onSave?: (content: JSONContent, text: string) => void;
+  /** Called every 10 s when content has changed since last save. Return false to indicate failure (so the next tick retries). */
+  onSave?: (content: JSONContent, text: string) => Promise<boolean | void>;
   /** Called on every keystroke — lets the parent keep a live content ref. */
   onContentChange?: (content: JSONContent, text: string) => void;
   /** Save-status label rendered in the footer (e.g. "Saved 2:34 PM"). */
@@ -37,19 +37,30 @@ export function Editor({
     initialContent ? JSON.stringify(initialContent) : ""
   );
 
-  const editor = useEditor({
-    extensions: [
+  // Stable references so TipTap's compareOptions returns true on re-renders
+  // caused by the session timer. Without this, every 1-second tick calls
+  // view.setProps() which interrupts ProseMirror's input processing.
+  const extensions = useMemo(
+    () => [
       StarterKit.configure({ heading: { levels: [2, 3] } }),
       Typography,
       Placeholder.configure({ placeholder }),
       CharacterCount,
-      // UndoRedo (History) is already included in StarterKit v3 via the
-      // `undoRedo` option — adding @tiptap/extension-history here would
-      // register the same "undoRedo" plugin twice and throw at runtime.
     ],
+    [placeholder]
+  );
+  const editorPropsConfig = useMemo(
+    () => ({ attributes: { class: "outline-none min-h-[60vh]" } }),
+    []
+  );
+
+  const editor = useEditor({
+    extensions,
     content: initialContent ?? null,
-    editorProps: { attributes: { class: "outline-none" } },
+    editorProps: editorPropsConfig,
     immediatelyRender: false,
+    // Re-render on every transaction so word count stays current.
+    shouldRerenderOnTransaction: true,
     onUpdate({ editor: e }) {
       // Keep parent's live content ref fresh on every keystroke
       onContentChangeRef.current?.(e.getJSON(), e.getText());
@@ -62,15 +73,19 @@ export function Editor({
     return () => clearInterval(id);
   }, []);
 
-  // Autosave every 10 s — only when content has actually changed
+  // Autosave every 10 s — only when content has actually changed.
+  // The ref is updated AFTER a successful save so that a failed save is
+  // retried on the next tick (not silently dropped).
   useEffect(() => {
     if (!editor) return;
-    const id = setInterval(() => {
+    const id = setInterval(async () => {
       const content = editor.getJSON();
       const serialized = JSON.stringify(content);
+      console.log("[Editor autosave tick] changed:", serialized !== lastSavedSerializedRef.current, "| content:", content);
       if (serialized === lastSavedSerializedRef.current) return;
-      lastSavedSerializedRef.current = serialized;
-      onSaveRef.current?.(content, editor.getText());
+      const ok = await onSaveRef.current?.(content, editor.getText());
+      console.log("[Editor autosave] onSave returned:", ok);
+      if (ok !== false) lastSavedSerializedRef.current = serialized;
     }, 10_000);
     return () => clearInterval(id);
   }, [editor]);
@@ -81,7 +96,10 @@ export function Editor({
 
   return (
     <div className="flex flex-col flex-1 min-h-0">
-      <div className="flex-1 overflow-y-auto px-6 py-12">
+      <div
+        className="flex-1 overflow-y-auto px-6 py-12 cursor-text"
+        onClick={() => editor?.commands.focus()}
+      >
         <div className="mx-auto w-full" style={{ maxWidth: 680 }}>
           <EditorContent editor={editor} className="min-h-[60vh]" />
         </div>

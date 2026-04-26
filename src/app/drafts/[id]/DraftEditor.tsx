@@ -26,8 +26,10 @@ export function DraftEditor({
 }: DraftEditorProps) {
   const supabase = createClient();
   const [saveLabel, setSaveLabel] = useState<string>("—");
+  const [title, setTitle] = useState(draftTitle);
 
   // ── Live state kept in refs so event handlers never go stale ──────────
+  const titleSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const sessionIdRef = useRef(sessionId);
   const sessionStartMs = useRef(new Date(sessionStartedAt).getTime());
   const sessionClosedRef = useRef(false);
@@ -45,14 +47,29 @@ export function DraftEditor({
   // Snapshot timing
   const lastSnapshotAtRef = useRef(Date.now());
 
+  // ── Auth sanity-check (dev / first-load only) ─────────────────────────
+  useEffect(() => {
+    supabase.auth.getUser().then(({ data: { user }, error }) => {
+      if (error || !user) {
+        console.error("[DraftEditor] browser Supabase client is NOT authenticated:", error);
+      } else {
+        console.log("[DraftEditor] authenticated as", user.email, "| draftId:", draftId);
+      }
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // ── Supabase helpers ───────────────────────────────────────────────────
 
   const saveDraftContent = useCallback(
     async (content: JSONContent) => {
+      console.log("[saveDraftContent] draftId:", draftId, "| content:", content);
       const { error } = await supabase
         .from("drafts")
         .update({ content, updated_at: new Date().toISOString() })
         .eq("id", draftId);
+      if (error) console.error("[saveDraftContent] error:", error);
+      else console.log("[saveDraftContent] success for draftId:", draftId);
       return !error;
     },
     [supabase, draftId]
@@ -101,28 +118,33 @@ export function DraftEditor({
 
   /** For client-side navigation: React's unmount still has a live browser context. */
   const closeSessionAsync = useCallback(async () => {
-    if (!sessionIdRef.current || sessionClosedRef.current) return;
+    if (sessionClosedRef.current) return;
     sessionClosedRef.current = true;
 
     const content = currentContentRef.current;
 
-    await Promise.all([
-      // Flush any content not yet autosaved
-      content ? saveDraftContent(content) : Promise.resolve(),
-      supabase
-        .from("sessions")
-        .update({
-          ended_at: new Date().toISOString(),
-          duration_seconds: Math.max(
-            0,
-            Math.round((Date.now() - sessionStartMs.current) / 1000)
-          ),
-          word_count_end: wordCountRef.current,
-          edits_added: editsAddedRef.current,
-          edits_removed: editsRemovedRef.current,
-        })
-        .eq("id", sessionIdRef.current),
-    ]);
+    // Always flush content — don't gate on sessionId
+    const contentSave = content ? saveDraftContent(content) : Promise.resolve(true);
+
+    // Only close the session row if one was created
+    const sessionClose = sessionIdRef.current
+      ? supabase
+          .from("sessions")
+          .update({
+            ended_at: new Date().toISOString(),
+            duration_seconds: Math.max(
+              0,
+              Math.round((Date.now() - sessionStartMs.current) / 1000)
+            ),
+            word_count_end: wordCountRef.current,
+            edits_added: editsAddedRef.current,
+            edits_removed: editsRemovedRef.current,
+          })
+          .eq("id", sessionIdRef.current)
+          .then(() => {})
+      : Promise.resolve();
+
+    await Promise.all([contentSave, sessionClose]);
   }, [supabase, saveDraftContent]);
 
   /**
@@ -167,9 +189,22 @@ export function DraftEditor({
     []
   );
 
-  /** Fired every 10 s when the editor detects a change. */
+  const saveTitle = useCallback(
+    async (newTitle: string) => {
+      const trimmed = newTitle.trim() || "Untitled";
+      if (trimmed !== newTitle) setTitle(trimmed);
+      const { error } = await supabase
+        .from("drafts")
+        .update({ title: trimmed })
+        .eq("id", draftId);
+      if (error) console.error("[saveTitle]", error);
+    },
+    [supabase, draftId]
+  );
+
+  /** Fired every 10 s when the editor detects a change. Returns false on failure so the Editor retries. */
   const handleSave = useCallback(
-    async (content: JSONContent, text: string) => {
+    async (content: JSONContent, text: string): Promise<boolean> => {
       // Accumulate character-level diffs since the last autosave
       const changes = diffChars(prevTextRef.current, text);
       let added = 0,
@@ -199,6 +234,8 @@ export function DraftEditor({
         lastSnapshotAtRef.current = now;
         appendSnapshot(content);
       }
+
+      return ok;
     },
     [saveDraftContent, appendSnapshot]
   );
@@ -212,12 +249,25 @@ export function DraftEditor({
         >
           ← Drafts
         </Link>
-        <span
-          className="text-sm text-muted-foreground"
+        <input
+          type="text"
+          value={title}
+          onChange={(e) => {
+            const val = e.target.value;
+            setTitle(val);
+            if (titleSaveTimerRef.current) clearTimeout(titleSaveTimerRef.current);
+            titleSaveTimerRef.current = setTimeout(() => saveTitle(val), 800);
+          }}
+          onBlur={(e) => {
+            if (titleSaveTimerRef.current) clearTimeout(titleSaveTimerRef.current);
+            saveTitle(e.target.value);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") e.currentTarget.blur();
+          }}
+          className="text-sm text-muted-foreground bg-transparent border-none outline-none text-center w-48 hover:text-foreground focus:text-foreground transition-colors truncate"
           style={{ fontFamily: "var(--font-lora), Georgia, serif" }}
-        >
-          {draftTitle}
-        </span>
+        />
         {/* Spacer to keep title centered */}
         <div className="w-16" />
       </header>

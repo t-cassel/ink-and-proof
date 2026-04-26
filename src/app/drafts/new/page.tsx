@@ -1,7 +1,6 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 
-// Server component — creates a draft row immediately then hands off to /drafts/[id]
 export default async function NewDraftPage() {
   const supabase = createClient();
   const {
@@ -9,13 +8,35 @@ export default async function NewDraftPage() {
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
-  const { data: draft, error } = await supabase
+  // Ensure a profiles row exists — guards against accounts created before
+  // the profiles table existed (the on_auth_user_created trigger won't have
+  // fired for them, which breaks the drafts FK constraint).
+  const { error: profileError } = await supabase.from("profiles").upsert(
+    {
+      id: user.id,
+      display_name:
+        user.user_metadata?.display_name ??
+        user.email?.split("@")[0] ??
+        "Anonymous",
+    },
+    { onConflict: "id", ignoreDuplicates: true }
+  );
+
+  if (profileError) {
+    console.error("[/drafts/new] profile upsert failed:", profileError);
+    throw new Error(`Could not initialize your profile: ${profileError.message}`);
+  }
+
+  const { data: draft, error: draftError } = await supabase
     .from("drafts")
     .insert({ user_id: user.id, title: "Untitled" })
     .select("id")
     .single();
 
-  if (error || !draft) redirect("/drafts");
+  if (draftError || !draft) {
+    console.error("[/drafts/new] draft insert failed:", draftError);
+    throw new Error(`Could not create draft: ${draftError?.message ?? "unknown error"}`);
+  }
 
   redirect(`/drafts/${draft.id}`);
 }
