@@ -30,17 +30,30 @@ export default async function DraftPage({ params }: Props) {
 
   const wordCountStart = countWords(initialContent);
 
-  // Open a new session for this editing visit
-  const { data: session } = await supabase
+  // Reuse an open session if one exists (e.g. after F5 refresh — the beforeunload
+  // beacon only saves content, it does not close the session).
+  const { data: existingSession } = await supabase
     .from("sessions")
-    .insert({
-      draft_id: draft.id,
-      user_id: user.id,
-      started_at: new Date().toISOString(),
-      word_count_start: wordCountStart,
-    })
     .select("id, started_at")
-    .single();
+    .eq("draft_id", draft.id)
+    .eq("user_id", user.id)
+    .is("ended_at", null)
+    .order("started_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  const session = existingSession ?? (
+    await supabase
+      .from("sessions")
+      .insert({
+        draft_id: draft.id,
+        user_id: user.id,
+        started_at: new Date().toISOString(),
+        word_count_start: wordCountStart,
+      })
+      .select("id, started_at")
+      .single()
+  ).data;
 
   return (
     <DraftEditor

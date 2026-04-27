@@ -17,6 +17,10 @@ interface EditorProps {
   /** Save-status label rendered in the footer (e.g. "Saved 2:34 PM"). */
   saveLabel?: string;
   placeholder?: string;
+  /** ISO timestamp of when the current session started. Used to initialise the
+   *  session timer so it survives page refreshes (timer resumes from the stored
+   *  started_at rather than resetting to zero on every mount). */
+  sessionStartedAt?: string;
 }
 
 export function Editor({
@@ -25,8 +29,15 @@ export function Editor({
   onContentChange,
   saveLabel,
   placeholder = "Begin writing…",
+  sessionStartedAt,
 }: EditorProps) {
-  const [sessionSeconds, setSessionSeconds] = useState(0);
+  const [sessionSeconds, setSessionSeconds] = useState(() => {
+    if (!sessionStartedAt) return 0;
+    return Math.max(
+      0,
+      Math.floor((Date.now() - new Date(sessionStartedAt).getTime()) / 1000)
+    );
+  });
   const onSaveRef = useRef(onSave);
   const onContentChangeRef = useRef(onContentChange);
   onSaveRef.current = onSave;
@@ -36,6 +47,12 @@ export function Editor({
   const lastSavedSerializedRef = useRef(
     initialContent ? JSON.stringify(initialContent) : ""
   );
+
+  // Holds the live editor instance so the autosave interval can read it without
+  // depending on the editor variable in its closure (which would cause the
+  // interval to reset on every re-render from shouldRerenderOnTransaction).
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const editorRef = useRef<any>(null);
 
   // Stable references so TipTap's compareOptions returns true on re-renders
   // caused by the session timer. Without this, every 1-second tick calls
@@ -67,6 +84,10 @@ export function Editor({
     },
   });
 
+  // Keep editorRef current on every render so the autosave interval always
+  // reads from the live instance regardless of re-renders.
+  editorRef.current = editor;
+
   // Session timer
   useEffect(() => {
     const id = setInterval(() => setSessionSeconds((s) => s + 1), 1000);
@@ -76,19 +97,23 @@ export function Editor({
   // Autosave every 10 s — only when content has actually changed.
   // The ref is updated AFTER a successful save so that a failed save is
   // retried on the next tick (not silently dropped).
+  // Empty dep array: the interval is created once at mount and reads from
+  // editorRef so it is never reset by re-renders (shouldRerenderOnTransaction
+  // fires on every keystroke and would otherwise reset the countdown).
   useEffect(() => {
-    if (!editor) return;
     const id = setInterval(async () => {
-      const content = editor.getJSON();
+      const e = editorRef.current;
+      if (!e) return;
+      const content = e.getJSON();
       const serialized = JSON.stringify(content);
       console.log("[Editor autosave tick] changed:", serialized !== lastSavedSerializedRef.current, "| content:", content);
       if (serialized === lastSavedSerializedRef.current) return;
-      const ok = await onSaveRef.current?.(content, editor.getText());
+      const ok = await onSaveRef.current?.(content, e.getText());
       console.log("[Editor autosave] onSave returned:", ok);
       if (ok !== false) lastSavedSerializedRef.current = serialized;
     }, 10_000);
     return () => clearInterval(id);
-  }, [editor]);
+  }, []);
 
   const wordCount = editor?.storage.characterCount.words() ?? 0;
   const formatTime = (s: number) =>

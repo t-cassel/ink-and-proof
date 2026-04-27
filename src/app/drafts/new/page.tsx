@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 
 export default async function NewDraftPage() {
@@ -38,5 +39,9 @@ export default async function NewDraftPage() {
     throw new Error(`Could not create draft: ${draftError?.message ?? "unknown error"}`);
   }
 
+  console.log("[/drafts/new] draft created:", draft.id);
+
+  // Bust the router cache so /drafts shows the new draft immediately.
+  revalidatePath("/drafts");
   redirect(`/drafts/${draft.id}`);
 }

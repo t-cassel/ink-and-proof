@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { diffChars } from "diff";
 import type { JSONContent } from "@tiptap/react";
@@ -24,7 +24,10 @@ export function DraftEditor({
   sessionId,
   sessionStartedAt,
 }: DraftEditorProps) {
-  const supabase = createClient();
+  // Stable across renders — prevents saveDraftContent / closeSessionAsync from
+  // being recreated every render, which would cause the useEffect cleanup to fire
+  // prematurely and set sessionClosedRef.current = true after the first autosave.
+  const supabase = useMemo(() => createClient(), []);
   const [saveLabel, setSaveLabel] = useState<string>("—");
   const [title, setTitle] = useState(draftTitle);
 
@@ -96,26 +99,6 @@ export function DraftEditor({
 
   // ── Close-session helpers ──────────────────────────────────────────────
 
-  const buildClosePayload = useCallback(
-    (content: JSONContent | null) => {
-      const now = Date.now();
-      return {
-        sessionId: sessionIdRef.current,
-        draftId,
-        endedAt: new Date(now).toISOString(),
-        durationSeconds: Math.max(
-          0,
-          Math.round((now - sessionStartMs.current) / 1000)
-        ),
-        wordCountEnd: wordCountRef.current,
-        editsAdded: editsAddedRef.current,
-        editsRemoved: editsRemovedRef.current,
-        content, // included so the API can flush the last unsaved edit
-      };
-    },
-    [draftId]
-  );
-
   /** For client-side navigation: React's unmount still has a live browser context. */
   const closeSessionAsync = useCallback(async () => {
     if (sessionClosedRef.current) return;
@@ -148,21 +131,18 @@ export function DraftEditor({
   }, [supabase, saveDraftContent]);
 
   /**
-   * For hard unload (tab close, F5, external navigate): fetch with keepalive so
-   * the browser keeps the request alive after the page is gone.
-   * The API route handles both draft content flush and session close atomically.
+   * For hard unload (tab close, F5): persist the latest content via sendBeacon.
+   * Deliberately does NOT close the session — leaving it open so the session
+   * timer can resume correctly if the user refreshes (DraftPage will find the
+   * open session and reuse it). The session is only closed on deliberate
+   * client-side navigation (closeSessionAsync, above).
    */
   const closeSessionBeacon = useCallback(() => {
-    if (!sessionIdRef.current || sessionClosedRef.current) return;
-    sessionClosedRef.current = true;
-
-    fetch("/api/sessions/close", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(buildClosePayload(currentContentRef.current)),
-      keepalive: true,
-    }).catch(() => {});
-  }, [buildClosePayload]);
+    if (sessionClosedRef.current) return;
+    const payload = { draftId, content: currentContentRef.current };
+    const blob = new Blob([JSON.stringify(payload)], { type: "application/json" });
+    navigator.sendBeacon("/api/drafts/save", blob);
+  }, [draftId]);
 
   // Close on client-side navigation (component unmount)
   useEffect(() => {
@@ -278,6 +258,7 @@ export function DraftEditor({
           onSave={handleSave}
           onContentChange={handleContentChange}
           saveLabel={saveLabel}
+          sessionStartedAt={sessionStartedAt}
         />
       </EditorErrorBoundary>
     </div>

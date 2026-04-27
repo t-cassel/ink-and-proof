@@ -1,17 +1,20 @@
+// Always render fresh — never serve from router or full-route cache.
+export const dynamic = "force-dynamic";
+
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { formatDuration } from "@/lib/content-utils";
+import { formatDuration, countWords, isValidTiptapDoc } from "@/lib/content-utils";
 
 interface SessionRow {
   duration_seconds: number | null;
-  word_count_end: number | null;
   ended_at: string | null;
 }
 
 interface DraftRow {
   id: string;
   title: string | null;
+  content: unknown;
   updated_at: string;
   sessions: SessionRow[];
 }
@@ -29,8 +32,9 @@ export default async function DraftsPage() {
       `
       id,
       title,
+      content,
       updated_at,
-      sessions ( duration_seconds, word_count_end, ended_at )
+      sessions ( duration_seconds, ended_at )
     `
     )
     .eq("user_id", user.id)
@@ -40,20 +44,15 @@ export default async function DraftsPage() {
 
   const enriched = drafts.map((draft) => {
     const sessions = draft.sessions ?? [];
-
     const totalSeconds = sessions.reduce(
       (sum, s) => sum + (s.duration_seconds ?? 0),
       0
     );
-
-    // Word count from the most-recently-closed session
-    const lastClosed = sessions
-      .filter((s) => s.ended_at !== null)
-      .sort(
-        (a, b) =>
-          new Date(b.ended_at!).getTime() - new Date(a.ended_at!).getTime()
-      )[0];
-    const wordCount = lastClosed?.word_count_end ?? 0;
+    // Derive word count directly from the stored TipTap JSON content so it is
+    // always accurate, even for drafts with no closed sessions.
+    const wordCount = isValidTiptapDoc(draft.content)
+      ? countWords(draft.content)
+      : 0;
 
     return {
       id: draft.id,
