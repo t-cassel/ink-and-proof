@@ -22,7 +22,16 @@
       "Bash(supabase link *)",
       "Bash(echo \"PID: $!\")",
       "Bash(node *)",
-      "Bash(curl *)"
+      "Bash(curl *)",
+      "Bash(npx supabase *)",
+      "Bash(python3 -m json.tool)",
+      "Bash(mkdir -p /Users/trist/Documents/ink-and-proof-folder/ink-and-proof/src/app/api/drafts/\\\\[id\\\\]/beacon)",
+      "Bash(mkdir -p /Users/trist/Documents/ink-and-proof-folder/ink-and-proof/src/app/api/sessions/\\\\[id\\\\]/close)",
+      "Bash(rm -rf \"/Users/trist/Documents/ink-and-proof-folder/ink-and-proof/src/app/api/drafts/[id]\")",
+      "Bash(rm -rf \"/Users/trist/Documents/ink-and-proof-folder/ink-and-proof/src/app/api/sessions/[id]\")",
+      "Bash(rm -rf /Users/trist/Documents/ink-and-proof-folder/ink-and-proof/.next/types/app/api/drafts/\\\\[id\\\\])",
+      "Bash(rm -rf /Users/trist/Documents/ink-and-proof-folder/ink-and-proof/.next/types/app/api/sessions/\\\\[id\\\\])",
+      "Bash(supabase migration *)"
     ]
   }
 }

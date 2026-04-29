@@ -6,17 +6,11 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { formatDuration, countWords, isValidTiptapDoc } from "@/lib/content-utils";
 
-interface SessionRow {
-  duration_seconds: number | null;
-  ended_at: string | null;
-}
-
 interface DraftRow {
   id: string;
   title: string | null;
   content: unknown;
   updated_at: string;
-  sessions: SessionRow[];
 }
 
 export default async function DraftsPage() {
@@ -26,42 +20,63 @@ export default async function DraftsPage() {
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
-  const { data } = await supabase
+  // Fetch drafts.
+  const { data: draftsData } = await supabase
     .from("drafts")
-    .select(
-      `
-      id,
-      title,
-      content,
-      updated_at,
-      sessions ( duration_seconds, ended_at )
-    `
-    )
+    .select("id, title, content, updated_at")
     .eq("user_id", user.id)
     .order("updated_at", { ascending: false });
 
-  const drafts: DraftRow[] = (data as DraftRow[] | null) ?? [];
+  const drafts: DraftRow[] = (draftsData as DraftRow[] | null) ?? [];
 
-  const enriched = drafts.map((draft) => {
-    const sessions = draft.sessions ?? [];
-    const totalSeconds = sessions.reduce(
-      (sum, s) => sum + (s.duration_seconds ?? 0),
-      0
-    );
-    // Derive word count directly from the stored TipTap JSON content so it is
-    // always accurate, even for drafts with no closed sessions.
-    const wordCount = isValidTiptapDoc(draft.content)
-      ? countWords(draft.content)
-      : 0;
+  const draftIds = drafts.map((d) => d.id);
 
-    return {
-      id: draft.id,
-      title: draft.title || "Untitled",
-      updatedAt: draft.updated_at,
-      totalSeconds,
-      wordCount,
+  // Fetch cumulative session time and paste stats per draft in parallel.
+  const [{ data: sessionRows }, { data: pasteRows }] = await Promise.all([
+    draftIds.length
+      ? supabase
+          .from("sessions")
+          .select("draft_id, duration_seconds")
+          .in("draft_id", draftIds)
+          .not("ended_at", "is", null)
+      : Promise.resolve({ data: [] }),
+    draftIds.length
+      ? supabase
+          .from("paste_events")
+          .select("draft_id, pasted_length")
+          .in("draft_id", draftIds)
+      : Promise.resolve({ data: [] }),
+  ]);
+
+  // Sum duration_seconds grouped by draft_id.
+  const totalSecondsByDraftId: Record<string, number> = {};
+  for (const row of sessionRows ?? []) {
+    const id = (row as { draft_id: string; duration_seconds: number | null }).draft_id;
+    const secs = (row as { draft_id: string; duration_seconds: number | null }).duration_seconds ?? 0;
+    totalSecondsByDraftId[id] = (totalSecondsByDraftId[id] ?? 0) + secs;
+  }
+
+  // Aggregate paste stats grouped by draft_id.
+  const pasteStatsByDraftId: Record<string, { count: number; maxLength: number }> = {};
+  for (const row of pasteRows ?? []) {
+    const id = (row as { draft_id: string; pasted_length: number }).draft_id;
+    const len = (row as { draft_id: string; pasted_length: number }).pasted_length;
+    const existing = pasteStatsByDraftId[id] ?? { count: 0, maxLength: 0 };
+    pasteStatsByDraftId[id] = {
+      count: existing.count + 1,
+      maxLength: Math.max(existing.maxLength, len),
     };
-  });
+  }
+
+  const enriched = drafts.map((draft) => ({
+    id: draft.id,
+    title: draft.title || "Untitled",
+    updatedAt: draft.updated_at,
+    totalSeconds: totalSecondsByDraftId[draft.id] ?? 0,
+    wordCount: isValidTiptapDoc(draft.content) ? countWords(draft.content) : 0,
+    pasteCount: pasteStatsByDraftId[draft.id]?.count ?? 0,
+    maxPasteLength: pasteStatsByDraftId[draft.id]?.maxLength ?? 0,
+  }));
 
   const formatDate = (iso: string) =>
     new Date(iso).toLocaleDateString([], {
@@ -124,6 +139,19 @@ export default async function DraftsPage() {
                         ? formatDuration(draft.totalSeconds)
                         : "—"}
                     </span>
+                    {draft.pasteCount > 0 && (
+                      <span
+                        className="hidden md:inline"
+                        title={`${draft.pasteCount} paste${draft.pasteCount === 1 ? "" : "s"}, largest ${draft.maxPasteLength} chars`}
+                      >
+                        {draft.pasteCount}× paste
+                        {draft.maxPasteLength >= 100 && (
+                          <span className="ml-1 opacity-60">
+                            ({draft.maxPasteLength} ch max)
+                          </span>
+                        )}
+                      </span>
+                    )}
                   </div>
                 </Link>
               </li>

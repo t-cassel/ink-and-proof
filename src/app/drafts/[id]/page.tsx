@@ -30,30 +30,19 @@ export default async function DraftPage({ params }: Props) {
 
   const wordCountStart = countWords(initialContent);
 
-  // Reuse an open session if one exists (e.g. after F5 refresh — the beforeunload
-  // beacon only saves content, it does not close the session).
-  const { data: existingSession } = await supabase
+  // Always create a fresh session on every page load. Sessions are closed on
+  // exit via the beforeunload beacon or the unmount cleanup, so there should
+  // never be an unclosed orphan in normal usage.
+  const { data: session } = await supabase
     .from("sessions")
+    .insert({
+      draft_id: draft.id,
+      user_id: user.id,
+      started_at: new Date().toISOString(),
+      word_count_start: wordCountStart,
+    })
     .select("id, started_at")
-    .eq("draft_id", draft.id)
-    .eq("user_id", user.id)
-    .is("ended_at", null)
-    .order("started_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-
-  const session = existingSession ?? (
-    await supabase
-      .from("sessions")
-      .insert({
-        draft_id: draft.id,
-        user_id: user.id,
-        started_at: new Date().toISOString(),
-        word_count_start: wordCountStart,
-      })
-      .select("id, started_at")
-      .single()
-  ).data;
+    .single();
 
   return (
     <DraftEditor

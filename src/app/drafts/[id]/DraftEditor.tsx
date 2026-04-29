@@ -24,55 +24,75 @@ export function DraftEditor({
   sessionId,
   sessionStartedAt,
 }: DraftEditorProps) {
-  // Stable across renders — prevents saveDraftContent / closeSessionAsync from
-  // being recreated every render, which would cause the useEffect cleanup to fire
-  // prematurely and set sessionClosedRef.current = true after the first autosave.
   const supabase = useMemo(() => createClient(), []);
   const [saveLabel, setSaveLabel] = useState<string>("—");
   const [title, setTitle] = useState(draftTitle);
+  const [pasteCount, setPasteCount] = useState(0);
+  const [maxPasteLength, setMaxPasteLength] = useState(0);
 
-  // ── Live state kept in refs so event handlers never go stale ──────────
+  // ── Refs — all mutable state that exit handlers need to read ──────────
   const titleSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const sessionIdRef = useRef(sessionId);
-  const sessionStartMs = useRef(new Date(sessionStartedAt).getTime());
-  const sessionClosedRef = useRef(false);
 
-  // Content tracking — updated by onContentChange (every keystroke)
+  // These never change after mount; stored as refs so they're always
+  // accessible inside beforeunload and useEffect cleanups without stale closures.
+  const draftIdRef = useRef(draftId);
+  const sessionIdRef = useRef(sessionId);
+  const sessionStartedAtRef = useRef(sessionStartedAt);
+  const userIdRef = useRef<string | null>(null);
+
+  // Latest editor content and text — updated on every keystroke.
   const currentContentRef = useRef<JSONContent | null>(initialContent);
   const currentTextRef = useRef<string>("");
 
-  // Diff / session stats
-  const prevTextRef = useRef<string>(""); // last text we ran diffChars against
+  // isDirty: true whenever content has changed since the last successful save.
+  // Reset after each autosave tick or exit-save.
+  const isDirtyRef = useRef(false);
+
+  // Character-level diff stats accumulated between autosave ticks.
+  const prevTextRef = useRef<string>("");
   const editsAddedRef = useRef(0);
   const editsRemovedRef = useRef(0);
   const wordCountRef = useRef(0);
 
-  // Snapshot timing
+  // Snapshot timing.
   const lastSnapshotAtRef = useRef(Date.now());
 
-  // ── Auth sanity-check (dev / first-load only) ─────────────────────────
+  // ── Auth sanity-check ─────────────────────────────────────────────────
   useEffect(() => {
     supabase.auth.getUser().then(({ data: { user }, error }) => {
       if (error || !user) {
-        console.error("[DraftEditor] browser Supabase client is NOT authenticated:", error);
+        console.error("[DraftEditor] not authenticated:", error);
       } else {
-        console.log("[DraftEditor] authenticated as", user.email, "| draftId:", draftId);
+        userIdRef.current = user.id;
       }
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // ── Supabase helpers ───────────────────────────────────────────────────
+  // ── Load historical paste stats on mount ──────────────────────────────
+  useEffect(() => {
+    supabase
+      .from("paste_events")
+      .select("pasted_length")
+      .eq("draft_id", draftId)
+      .then(({ data }) => {
+        if (!data || data.length === 0) return;
+        setPasteCount(data.length);
+        setMaxPasteLength(Math.max(...data.map((r) => r.pasted_length)));
+      });
+    // draftId and supabase are both stable after mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // ── Content helpers ────────────────────────────────────────────────────
 
   const saveDraftContent = useCallback(
-    async (content: JSONContent) => {
-      console.log("[saveDraftContent] draftId:", draftId, "| content:", content);
+    async (content: JSONContent): Promise<boolean> => {
       const { error } = await supabase
         .from("drafts")
         .update({ content, updated_at: new Date().toISOString() })
         .eq("id", draftId);
-      if (error) console.error("[saveDraftContent] error:", error);
-      else console.log("[saveDraftContent] success for draftId:", draftId);
+      if (error) console.error("[saveDraftContent]", error);
       return !error;
     },
     [supabase, draftId]
@@ -80,91 +100,96 @@ export function DraftEditor({
 
   const appendSnapshot = useCallback(
     async (content: JSONContent) => {
-      if (!sessionIdRef.current) return;
+      const sId = sessionIdRef.current;
+      if (!sId) return;
       const { data: row } = await supabase
         .from("sessions")
         .select("snapshots")
-        .eq("id", sessionIdRef.current)
+        .eq("id", sId)
         .single();
       const existing: unknown[] = Array.isArray(row?.snapshots) ? row.snapshots : [];
       await supabase
         .from("sessions")
-        .update({
-          snapshots: [...existing, { ts: new Date().toISOString(), content }],
-        })
-        .eq("id", sessionIdRef.current);
+        .update({ snapshots: [...existing, { ts: new Date().toISOString(), content }] })
+        .eq("id", sId);
     },
     [supabase]
   );
 
-  // ── Close-session helpers ──────────────────────────────────────────────
+  // ── Layer 2 — visibilitychange (tab close, cmd+W, tab switch, browser minimize) ──
+  //
+  // visibilitychange fires when the document becomes hidden, which covers tab
+  // close, window close, and switching away — earlier and more reliably than
+  // beforeunload in modern browsers. sendBeacon queues the request so it
+  // survives page unload. fetch() would be cancelled.
+  //
+  // Route: /api/save-draft uses the service-role Supabase client so the write
+  // succeeds regardless of auth-cookie state at unload time.
+  //
+  // Blob with explicit Content-Type is required — a plain string omits the
+  // header and the route cannot parse the body.
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (document.visibilityState !== "hidden") return;
+      const content = currentContentRef.current;
+      if (!content) return;
+      navigator.sendBeacon(
+        "/api/save-draft",
+        new Blob(
+          [JSON.stringify({ draftId: draftIdRef.current, content })],
+          { type: "application/json" }
+        )
+      );
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => document.removeEventListener("visibilitychange", handleVisibilityChange);
+  }, []); // no deps — reads from refs which are always current
 
-  /** For client-side navigation: React's unmount still has a live browser context. */
-  const closeSessionAsync = useCallback(async () => {
-    if (sessionClosedRef.current) return;
-    sessionClosedRef.current = true;
-
-    const content = currentContentRef.current;
-
-    // Always flush content — don't gate on sessionId
-    const contentSave = content ? saveDraftContent(content) : Promise.resolve(true);
-
-    // Only close the session row if one was created
-    const sessionClose = sessionIdRef.current
-      ? supabase
-          .from("sessions")
-          .update({
-            ended_at: new Date().toISOString(),
-            duration_seconds: Math.max(
-              0,
-              Math.round((Date.now() - sessionStartMs.current) / 1000)
-            ),
-            word_count_end: wordCountRef.current,
-            edits_added: editsAddedRef.current,
-            edits_removed: editsRemovedRef.current,
-          })
-          .eq("id", sessionIdRef.current)
-          .then(() => {})
-      : Promise.resolve();
-
-    await Promise.all([contentSave, sessionClose]);
-  }, [supabase, saveDraftContent]);
-
-  /**
-   * For hard unload (tab close, F5): persist the latest content via sendBeacon.
-   * Deliberately does NOT close the session — leaving it open so the session
-   * timer can resume correctly if the user refreshes (DraftPage will find the
-   * open session and reuse it). The session is only closed on deliberate
-   * client-side navigation (closeSessionAsync, above).
-   */
-  const closeSessionBeacon = useCallback(() => {
-    if (sessionClosedRef.current) return;
-    const payload = { draftId, content: currentContentRef.current };
-    const blob = new Blob([JSON.stringify(payload)], { type: "application/json" });
-    navigator.sendBeacon("/api/drafts/save", blob);
-  }, [draftId]);
-
-  // Close on client-side navigation (component unmount)
+  // ── Layer 3 — in-app navigation (component unmount) ───────────────────
+  //
+  // Direct Supabase calls work here because the browser context is still live
+  // (cookies valid for same-origin). All values are read from refs so there
+  // are no stale-closure bugs. .then(() => {}) makes the thenables fire as
+  // promises that outlive the component without needing to await them.
   useEffect(() => {
     return () => {
-      closeSessionAsync();
-    };
-  }, [closeSessionAsync]);
+      const content = currentContentRef.current;
+      const sId = sessionIdRef.current;
+      const startedAt = sessionStartedAtRef.current;
+      const dirty = isDirtyRef.current;
+      const now = new Date().toISOString();
 
-  // Close on actual page unload (tab close, F5, browser close)
-  useEffect(() => {
-    window.addEventListener("beforeunload", closeSessionBeacon);
-    return () => window.removeEventListener("beforeunload", closeSessionBeacon);
-  }, [closeSessionBeacon]);
+      if (dirty && content) {
+        supabase
+          .from("drafts")
+          .update({ content, updated_at: now })
+          .eq("id", draftIdRef.current)
+          .then(() => {});
+      }
+
+      if (sId) {
+        const durationSeconds = Math.max(
+          0,
+          Math.floor((Date.now() - new Date(startedAt).getTime()) / 1000)
+        );
+        supabase
+          .from("sessions")
+          .update({ ended_at: now, duration_seconds: durationSeconds })
+          .eq("id", sId)
+          .then(() => {});
+      }
+    };
+    // supabase is stable (memoised once). Everything else is read from refs.
+  }, [supabase]);
 
   // ── Editor callbacks ───────────────────────────────────────────────────
 
-  /** Fired on every keystroke — just updates refs, no heavy work. */
   const handleContentChange = useCallback(
     (content: JSONContent, text: string) => {
       currentContentRef.current = content;
       currentTextRef.current = text;
       wordCountRef.current = countWordsFromText(text);
+      isDirtyRef.current = true;
     },
     []
   );
@@ -182,13 +207,36 @@ export function DraftEditor({
     [supabase, draftId]
   );
 
-  /** Fired every 10 s when the editor detects a change. Returns false on failure so the Editor retries. */
+  const handlePaste = useCallback(
+    (pastedLength: number) => {
+      const uid = userIdRef.current;
+      const sId = sessionIdRef.current;
+      console.log("[DraftEditor] handlePaste called — draftId:", draftIdRef.current, "sessionId:", sId, "userId:", uid, "pastedLength:", pastedLength);
+      if (!uid || pastedLength === 0) {
+        console.log("[DraftEditor] paste skipped — uid:", uid, "pastedLength:", pastedLength);
+        return;
+      }
+      setPasteCount((n) => n + 1);
+      setMaxPasteLength((prev) => Math.max(prev, pastedLength));
+      // Fire-and-forget — a dropped paste event is not worth blocking the editor.
+      void supabase.from("paste_events").insert({
+        draft_id: draftIdRef.current,
+        session_id: sId ?? null,
+        user_id: uid,
+        pasted_length: pastedLength,
+      }).then(({ error }) => {
+        if (error) console.error("[DraftEditor] paste_events insert error:", error);
+        else console.log("[DraftEditor] paste_events insert OK");
+      });
+    },
+    [supabase]
+  );
+
+  /** Called by the 10-second autosave interval in Editor. */
   const handleSave = useCallback(
     async (content: JSONContent, text: string): Promise<boolean> => {
-      // Accumulate character-level diffs since the last autosave
       const changes = diffChars(prevTextRef.current, text);
-      let added = 0,
-        removed = 0;
+      let added = 0, removed = 0;
       for (const c of changes) {
         if (c.added && c.count) added += c.count;
         if (c.removed && c.count) removed += c.count;
@@ -197,18 +245,15 @@ export function DraftEditor({
       editsRemovedRef.current += removed;
       prevTextRef.current = text;
 
-      // Persist draft content
       const ok = await saveDraftContent(content);
+      if (ok) isDirtyRef.current = false;
+
       setSaveLabel(
         ok
-          ? `Saved ${new Date().toLocaleTimeString([], {
-              hour: "2-digit",
-              minute: "2-digit",
-            })}`
+          ? `Saved ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
           : "Save failed"
       );
 
-      // Snapshot every 5 min
       const now = Date.now();
       if (now - lastSnapshotAtRef.current >= 5 * 60 * 1000) {
         lastSnapshotAtRef.current = now;
@@ -248,7 +293,6 @@ export function DraftEditor({
           className="text-sm text-muted-foreground bg-transparent border-none outline-none text-center w-48 hover:text-foreground focus:text-foreground transition-colors truncate"
           style={{ fontFamily: "var(--font-lora), Georgia, serif" }}
         />
-        {/* Spacer to keep title centered */}
         <div className="w-16" />
       </header>
 
@@ -257,8 +301,11 @@ export function DraftEditor({
           initialContent={initialContent}
           onSave={handleSave}
           onContentChange={handleContentChange}
+          onPaste={handlePaste}
           saveLabel={saveLabel}
           sessionStartedAt={sessionStartedAt}
+          pasteCount={pasteCount}
+          maxPasteLength={maxPasteLength}
         />
       </EditorErrorBoundary>
     </div>
