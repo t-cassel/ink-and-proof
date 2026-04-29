@@ -1,0 +1,6 @@
+{
+  "algorithm": "Ed25519",
+  "format": "spki",
+  "encoding": "base64",
+  "key": "MCowBQYDK2VwAyEAcFIQseBQb3GQ9MXcwSmzXiGqdinYbGNT2gCxxj+iTs0="
+}
