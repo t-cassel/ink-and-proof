@@ -8,6 +8,7 @@ import { Editor } from "@/components/editor/Editor";
 import { EditorErrorBoundary } from "@/components/editor/EditorErrorBoundary";
 import { countWordsFromText } from "@/lib/content-utils";
 import { createClient } from "@/lib/supabase/client";
+import { PublishDialog } from "@/components/editor/PublishDialog";
 
 interface DraftEditorProps {
   draftId: string;
@@ -124,7 +125,8 @@ export function DraftEditor({
   // survives page unload. fetch() would be cancelled.
   //
   // Route: /api/save-draft uses the service-role Supabase client so the write
-  // succeeds regardless of auth-cookie state at unload time.
+  // succeeds regardless of auth-cookie state at unload time. Session stats are
+  // bundled into the same beacon so they're written even on hard browser close.
   //
   // Blob with explicit Content-Type is required — a plain string omits the
   // header and the route cannot parse the body.
@@ -133,10 +135,36 @@ export function DraftEditor({
       if (document.visibilityState !== "hidden") return;
       const content = currentContentRef.current;
       if (!content) return;
+      const sId = sessionIdRef.current;
+      const startedAt = sessionStartedAtRef.current;
+      const now = new Date().toISOString();
+      const durationSeconds = Math.max(
+        0,
+        Math.floor((Date.now() - new Date(startedAt).getTime()) / 1000)
+      );
+      const wordCountEnd = wordCountRef.current;
+      const editsAdded = editsAddedRef.current;
+      const editsRemoved = editsRemovedRef.current;
+      console.log(
+        "[session close – beacon] sessionId:", sId,
+        "wordCountEnd:", wordCountEnd,
+        "editsAdded:", editsAdded,
+        "editsRemoved:", editsRemoved,
+        "duration:", durationSeconds
+      );
       navigator.sendBeacon(
         "/api/save-draft",
         new Blob(
-          [JSON.stringify({ draftId: draftIdRef.current, content })],
+          [JSON.stringify({
+            draftId: draftIdRef.current,
+            content,
+            sessionId: sId,
+            endedAt: now,
+            durationSeconds,
+            wordCountEnd,
+            editsAdded,
+            editsRemoved,
+          })],
           { type: "application/json" }
         )
       );
@@ -172,9 +200,25 @@ export function DraftEditor({
           0,
           Math.floor((Date.now() - new Date(startedAt).getTime()) / 1000)
         );
+        const wordCountEnd = wordCountRef.current;
+        const editsAdded = editsAddedRef.current;
+        const editsRemoved = editsRemovedRef.current;
+        console.log(
+          "[session close – unmount] sessionId:", sId,
+          "wordCountEnd:", wordCountEnd,
+          "editsAdded:", editsAdded,
+          "editsRemoved:", editsRemoved,
+          "duration:", durationSeconds
+        );
         supabase
           .from("sessions")
-          .update({ ended_at: now, duration_seconds: durationSeconds })
+          .update({
+            ended_at: now,
+            duration_seconds: durationSeconds,
+            word_count_end: wordCountEnd,
+            edits_added: editsAdded,
+            edits_removed: editsRemoved,
+          })
           .eq("id", sId)
           .then(() => {});
       }
@@ -293,7 +337,9 @@ export function DraftEditor({
           className="text-sm text-muted-foreground bg-transparent border-none outline-none text-center w-48 hover:text-foreground focus:text-foreground transition-colors truncate"
           style={{ fontFamily: "var(--font-lora), Georgia, serif" }}
         />
-        <div className="w-16" />
+        <div className="flex items-center justify-end w-auto">
+          <PublishDialog draftId={draftId} />
+        </div>
       </header>
 
       <EditorErrorBoundary>

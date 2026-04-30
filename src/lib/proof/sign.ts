@@ -5,6 +5,7 @@ export interface CanonicalProof {
   created_at: string;
   edit_density: number | null;
   id: string;
+  large_paste_context: string | null;
   methodology_version: string;
   public_id: string;
   session_count: number;
@@ -19,6 +20,7 @@ const CANONICAL_KEYS: (keyof CanonicalProof)[] = [
   "created_at",
   "edit_density",
   "id",
+  "large_paste_context",
   "methodology_version",
   "public_id",
   "session_count",
