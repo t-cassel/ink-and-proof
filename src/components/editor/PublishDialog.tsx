@@ -1,9 +1,9 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { Dialog } from "@base-ui/react/dialog";
 import { Button } from "@/components/ui/button";
-import { computeTier, type TierResult } from "@/lib/proof/computeTier";
+import { computeTier, type TierResult, type FailReason } from "@/lib/proof/computeTier";
 import { createClient } from "@/lib/supabase/client";
 import { countWords, isValidTiptapDoc } from "@/lib/content-utils";
 import type { JSONContent } from "@tiptap/react";
@@ -17,16 +17,29 @@ interface AiDisclosure {
 
 interface PublishDialogProps {
   draftId: string;
+  onFlushSession?: () => Promise<void>;
+  onResumeSession?: () => Promise<void>;
 }
 
-const FAIL_REASON_LABELS: Record<string, string> = {
-  too_few_sessions: "Draft was written in a single session.",
-  insufficient_duration: "Total writing time is below the minimum threshold.",
-  low_edit_density: "Low editing activity was detected.",
-};
+function renderFailReason(reason: FailReason, result: TierResult): string {
+  const { signals, pasteFlag } = result;
+  switch (reason) {
+    case "too_few_sessions":
+      return `Sessions: ${signals.sessionCount} (minimum ${signals.minSessionsRequired} for this draft length)`;
+    case "insufficient_duration":
+      return `Writing time: ${Math.round(signals.totalDurationSeconds / 60)} min (minimum ${Math.round(signals.minDurationSeconds / 60)} min for this draft length)`;
+    case "low_edit_density":
+      return `Edit density: ${signals.editDensity !== null ? `${Math.round(signals.editDensity * 100)}%` : "0%"} (minimum 5%)`;
+    case "paste_threshold":
+      return `Large paste detected: ${pasteFlag.percentage}% of draft (maximum 20%)`;
+  }
+}
 
-export function PublishDialog({ draftId }: PublishDialogProps) {
+export function PublishDialog({ draftId, onFlushSession, onResumeSession }: PublishDialogProps) {
   const [open, setOpen] = useState(false);
+  // Tracks whether a proof was successfully generated so we know not to resume
+  // the session when the dialog closes (the draft is finalized, not just paused).
+  const proofGeneratedRef = useRef(false);
   const [loading, setLoading] = useState(false);
   const [tierResult, setTierResult] = useState<TierResult | null>(null);
   const [aiDisclosure, setAiDisclosure] = useState<AiDisclosure>({
@@ -48,23 +61,30 @@ export function PublishDialog({ draftId }: PublishDialogProps) {
     setTierResult(null);
     setSubmitError(null);
     setPublicId(null);
+    proofGeneratedRef.current = false;
 
-    Promise.all([
-      supabase
-        .from("sessions")
-        .select("duration_seconds, word_count_end, edits_removed")
-        .eq("draft_id", draftId)
-        .not("ended_at", "is", null),
-      supabase
-        .from("paste_events")
-        .select("pasted_length")
-        .eq("draft_id", draftId),
-      supabase
-        .from("drafts")
-        .select("content")
-        .eq("id", draftId)
-        .single(),
-    ]).then(([sessions, pastes, draft]) => {
+    void (async () => {
+      // Close the active session so its duration/edits are persisted before
+      // we read session data for tier computation.
+      await onFlushSession?.();
+
+      const [sessions, pastes, draft] = await Promise.all([
+        supabase
+          .from("sessions")
+          .select("duration_seconds, word_count_end, edits_removed")
+          .eq("draft_id", draftId)
+          .not("ended_at", "is", null),
+        supabase
+          .from("paste_events")
+          .select("pasted_length")
+          .eq("draft_id", draftId),
+        supabase
+          .from("drafts")
+          .select("content")
+          .eq("id", draftId)
+          .single(),
+      ]);
+
       if (sessions.error) console.error("[PublishDialog] sessions query error:", sessions.error);
       if (pastes.error) console.error("[PublishDialog] paste_events query error:", pastes.error);
       if (draft.error) console.error("[PublishDialog] drafts query error:", draft.error);
@@ -113,8 +133,8 @@ export function PublishDialog({ draftId }: PublishDialogProps) {
         })
       );
       setLoading(false);
-    });
-  }, [open, draftId, supabase]);
+    })();
+  }, [open, draftId, supabase, onFlushSession]);
 
   const handleSubmit = async () => {
     if (!tierResult) return;
@@ -142,6 +162,7 @@ export function PublishDialog({ draftId }: PublishDialogProps) {
         return;
       }
       setPublicId(data.publicId);
+      proofGeneratedRef.current = true;
     } catch (err) {
       console.error("[PublishDialog] network/parse error:", err);
       setSubmitError("Network error. Please try again.");
@@ -154,8 +175,16 @@ export function PublishDialog({ draftId }: PublishDialogProps) {
     setAiDisclosure((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
+  const handleOpenChange = (nextOpen: boolean) => {
+    if (!nextOpen && !proofGeneratedRef.current) {
+      // User canceled — reopen a session so timing continues if they keep writing.
+      void onResumeSession?.();
+    }
+    setOpen(nextOpen);
+  };
+
   return (
-    <Dialog.Root open={open} onOpenChange={setOpen}>
+    <Dialog.Root open={open} onOpenChange={handleOpenChange}>
       <Dialog.Trigger
         render={
           <Button
@@ -263,13 +292,21 @@ export function PublishDialog({ draftId }: PublishDialogProps) {
                     <p className="text-sm font-medium mb-1.5">Your proof tier</p>
                     <div className="rounded-lg px-4 py-3" style={{ border: "1px solid #DDD8CE" }}>
                       <p className="text-sm font-semibold">{tierResult.tier}</p>
-                      {tierResult.failReason ? (
-                        <p className="text-xs text-muted-foreground mt-1">
-                          {FAIL_REASON_LABELS[tierResult.failReason]}
-                        </p>
+                      {tierResult.failReasons && tierResult.failReasons.length > 0 ? (
+                        <ul className="mt-1 space-y-0.5">
+                          {tierResult.failReasons.map((reason) => (
+                            <li key={reason} className="text-xs text-muted-foreground">
+                              {renderFailReason(reason, tierResult)}
+                            </li>
+                          ))}
+                        </ul>
                       ) : (
                         <p className="text-xs text-muted-foreground mt-1">
-                          Your writing shows consistent activity across multiple sessions.
+                          {tierResult.signals.sessionCount} session{tierResult.signals.sessionCount !== 1 ? "s" : ""}{" "}
+                          &middot; {Math.round(tierResult.signals.totalDurationSeconds / 60)} min{" "}
+                          {tierResult.signals.editDensity !== null
+                            ? `· edit density ${Math.round(tierResult.signals.editDensity * 100)}%`
+                            : ""}
                         </p>
                       )}
                     </div>

@@ -117,7 +117,7 @@ export async function POST(req: Request) {
       edit_density: editDensity,
       id,
       large_paste_context: resolvedPasteContext,
-      methodology_version: "1.0",
+      methodology_version: "1.1",
       public_id: publicId,
       session_count: sessionCount,
       tier,
@@ -151,7 +151,7 @@ export async function POST(req: Request) {
       session_count: sessionCount,
       total_duration_seconds: totalDurationSeconds,
       edit_density: editDensity,
-      methodology_version: "1.0",
+      methodology_version: "1.1",
       ai_disclosure: aiDisclosureWithPaste,
       signature,
     };
@@ -168,7 +168,7 @@ export async function POST(req: Request) {
       session_count: sessionCount,
       total_duration_seconds: totalDurationSeconds,
       edit_density: editDensity,
-      methodology_version: "1.0",
+      methodology_version: "1.1",
       ai_disclosure: aiDisclosureWithPaste,
       signature,
     });

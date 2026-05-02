@@ -30,6 +30,8 @@ export function DraftEditor({
   const [title, setTitle] = useState(draftTitle);
   const [pasteCount, setPasteCount] = useState(0);
   const [maxPasteLength, setMaxPasteLength] = useState(0);
+  // Tracks the live session start time so the Editor timer resets after resumeSession.
+  const [currentSessionStartedAt, setCurrentSessionStartedAt] = useState(sessionStartedAt);
 
   // ── Refs — all mutable state that exit handlers need to read ──────────
   const titleSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -226,6 +228,64 @@ export function DraftEditor({
     // supabase is stable (memoised once). Everything else is read from refs.
   }, [supabase]);
 
+  // ── Session flush / resume (used by PublishDialog) ────────────────────
+
+  // Closes the current open session so its stats are visible to tier computation.
+  // Called inline when the user opens the finalize dialog.
+  const flushSession = useCallback(async (): Promise<void> => {
+    const sId = sessionIdRef.current;
+    if (!sId) return;
+    const now = new Date().toISOString();
+    const durationSeconds = Math.max(
+      0,
+      Math.floor((Date.now() - new Date(sessionStartedAtRef.current).getTime()) / 1000)
+    );
+    const { error } = await supabase
+      .from("sessions")
+      .update({
+        ended_at: now,
+        duration_seconds: durationSeconds,
+        word_count_end: wordCountRef.current,
+        edits_added: editsAddedRef.current,
+        edits_removed: editsRemovedRef.current,
+      })
+      .eq("id", sId);
+    if (error) {
+      console.error("[flushSession]", error);
+    } else {
+      // Null out ref so exit handlers don't double-close.
+      sessionIdRef.current = null;
+    }
+  }, [supabase]);
+
+  // Opens a fresh session row after the user cancels out of the finalize dialog.
+  const resumeSession = useCallback(async (): Promise<void> => {
+    const uid = userIdRef.current;
+    if (!uid) return;
+    const now = new Date().toISOString();
+    const { data, error } = await supabase
+      .from("sessions")
+      .insert({
+        draft_id: draftId,
+        user_id: uid,
+        started_at: now,
+        word_count_start: wordCountRef.current,
+      })
+      .select("id")
+      .single();
+    if (error) {
+      console.error("[resumeSession]", error);
+      return;
+    }
+    sessionIdRef.current = data?.id ?? null;
+    sessionStartedAtRef.current = now;
+    // Reset per-session counters for the new session.
+    editsAddedRef.current = 0;
+    editsRemovedRef.current = 0;
+    prevTextRef.current = currentTextRef.current;
+    setCurrentSessionStartedAt(now);
+  }, [supabase, draftId]);
+
   // ── Editor callbacks ───────────────────────────────────────────────────
 
   const handleContentChange = useCallback(
@@ -338,7 +398,11 @@ export function DraftEditor({
           style={{ fontFamily: "var(--font-lora), Georgia, serif" }}
         />
         <div className="flex items-center justify-end w-auto">
-          <PublishDialog draftId={draftId} />
+          <PublishDialog
+            draftId={draftId}
+            onFlushSession={flushSession}
+            onResumeSession={resumeSession}
+          />
         </div>
       </header>
 
@@ -349,7 +413,7 @@ export function DraftEditor({
           onContentChange={handleContentChange}
           onPaste={handlePaste}
           saveLabel={saveLabel}
-          sessionStartedAt={sessionStartedAt}
+          sessionStartedAt={currentSessionStartedAt}
           pasteCount={pasteCount}
           maxPasteLength={maxPasteLength}
         />
