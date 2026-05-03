@@ -6,14 +6,16 @@ import StarterKit from "@tiptap/starter-kit";
 import Typography from "@tiptap/extension-typography";
 import Placeholder from "@tiptap/extension-placeholder";
 import CharacterCount from "@tiptap/extension-character-count";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 interface EditorProps {
   initialContent?: JSONContent | null;
-  /** Called when content should be persisted. Return false to signal failure (so the next tick retries). */
-  onSave?: (content: JSONContent, text: string) => Promise<boolean | void>;
-  /** Called on every keystroke — lets the parent keep a live content ref. */
+  /** Called on every keystroke — lets the parent keep a live content ref and drive saves. */
   onContentChange?: (content: JSONContent, text: string) => void;
+  /** Called when flushSave is invoked — parent owns the actual persistence logic. */
+  onSave?: (content: JSONContent) => Promise<boolean | void>;
+  /** Populated with the flushSave function so the parent can trigger an immediate save. */
+  flushSaveRef?: { current: (() => Promise<void>) | null };
   /** Called on paste with the plain-text character count of the pasted content. */
   onPaste?: (pastedLength: number) => void;
   /** Paste stats for this session — rendered in the footer. */
@@ -30,8 +32,9 @@ interface EditorProps {
 
 export function Editor({
   initialContent,
-  onSave,
   onContentChange,
+  onSave,
+  flushSaveRef,
   onPaste,
   pasteCount = 0,
   maxPasteLength = 0,
@@ -44,7 +47,6 @@ export function Editor({
   useEffect(() => {
     if (!sessionStartedAt) return;
     const startMs = new Date(sessionStartedAt).getTime();
-    // Set immediately so there's no 1-second blank before the first tick.
     setSessionSeconds(Math.floor((Date.now() - startMs) / 1000));
     const id = setInterval(() => {
       setSessionSeconds(Math.floor((Date.now() - startMs) / 1000));
@@ -52,28 +54,17 @@ export function Editor({
     return () => clearInterval(id);
   }, [sessionStartedAt]);
 
-  const onSaveRef = useRef(onSave);
   const onContentChangeRef = useRef(onContentChange);
+  const onSaveRef = useRef(onSave);
   const onPasteRef = useRef(onPaste);
-  onSaveRef.current = onSave;
   onContentChangeRef.current = onContentChange;
+  onSaveRef.current = onSave;
   onPasteRef.current = onPaste;
 
-  // Tracks the last JSON we autosaved so the 10-second fallback only fires on real changes.
-  const lastSavedSerializedRef = useRef(
-    initialContent ? JSON.stringify(initialContent) : ""
-  );
-
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const editorRef = useRef<any>(null);
-
-  // Always holds the latest content and text — updated on every keystroke.
-  // Read by the debounce callback and the cleanup exit-save, avoiding stale closures.
-  const latestContentRef = useRef<JSONContent | null>(initialContent ?? null);
-  const latestTextRef = useRef<string>("");
-
-  // Debounce handle for keystroke-triggered saves.
-  const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Always holds the latest content from onUpdate — updated synchronously,
+  // no debounce. flushSave reads this so it never needs to ask TipTap for
+  // the current document at save time.
+  const pendingContent = useRef<JSONContent | null>(initialContent ?? null);
 
   const extensions = useMemo(
     () => [
@@ -91,7 +82,7 @@ export function Editor({
         const text = (event as ClipboardEvent).clipboardData?.getData("text/plain") ?? "";
         console.log("[Editor] paste fired, text/plain length:", text.length, "raw text:", text.slice(0, 100));
         if (text.length > 0) onPasteRef.current?.(text.length);
-        return false; // let TipTap process the paste normally
+        return false;
       },
     }),
     // onPasteRef is a stable ref object — not a dep
@@ -107,52 +98,20 @@ export function Editor({
     shouldRerenderOnTransaction: true,
     onUpdate({ editor: e }) {
       const content = e.getJSON();
-      const text = e.getText();
-
-      // Keep refs current so the exit-save paths always have the latest content.
-      latestContentRef.current = content;
-      latestTextRef.current = text;
-
-      onContentChangeRef.current?.(content, text);
-
-      // Debounced save: fires 1 s after the user pauses typing.
-      if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
-      saveTimeoutRef.current = setTimeout(() => {
-        onSaveRef.current?.(content, text);
-      }, 1_000);
+      pendingContent.current = content;
+      onContentChangeRef.current?.(content, e.getText());
     },
   });
 
-  editorRef.current = editor;
+  // Reads pendingContent and immediately persists — no dirty check, no debounce.
+  // Used by the parent to block navigation until the write completes.
+  const flushSave = useCallback(async () => {
+    const content = editor?.getJSON() ?? pendingContent.current;
+    if (!content) return;
+    await onSaveRef.current?.(content);
+  }, [editor]); // stable: reads only stable refs
 
-  // 10-second fallback interval — catches cases where the debounce was
-  // interrupted (e.g. focus loss) or content changed without triggering onUpdate.
-  useEffect(() => {
-    const id = setInterval(async () => {
-      const e = editorRef.current;
-      if (!e) return;
-      const content = e.getJSON();
-      const serialized = JSON.stringify(content);
-      if (serialized === lastSavedSerializedRef.current) return;
-      const ok = await onSaveRef.current?.(content, e.getText());
-      if (ok !== false) lastSavedSerializedRef.current = serialized;
-    }, 10_000);
-
-    return () => {
-      clearInterval(id);
-
-      // Cancel any pending debounce so it doesn't fire after unmount.
-      if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
-
-      // Exit-save for in-app navigation (component unmount). The browser
-      // context is still live here, so the auth-cookie-dependent client in
-      // onSave works reliably. Fire-and-forget — do not await.
-      const content = latestContentRef.current;
-      if (content) {
-        void onSaveRef.current?.(content, latestTextRef.current);
-      }
-    };
-  }, []);
+  if (flushSaveRef) flushSaveRef.current = flushSave;
 
   const wordCount = editor?.storage.characterCount.words() ?? 0;
   const formatTime = (s: number) =>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { diffChars } from "diff";
 import type { JSONContent } from "@tiptap/react";
 import { Editor } from "@/components/editor/Editor";
@@ -10,12 +10,46 @@ import { countWordsFromText } from "@/lib/content-utils";
 import { createClient } from "@/lib/supabase/client";
 import { PublishDialog } from "@/components/editor/PublishDialog";
 
+interface PendingSave {
+  content: JSONContent;
+  timestamp: string;
+}
+
+// Sends the unload payload using the best transport available for its size.
+//   < 50 KB  → sendBeacon  (fire-and-forget, guaranteed delivery on unload)
+//   50–60 KB → fetch keepalive  (larger limit, same unload guarantee)
+//   > 60 KB  → localStorage  (recovered on next mount)
+function dispatchUnloadPayload(url: string, json: string, draftId: string): void {
+  const size = new Blob([json]).size;
+  if (size < 50_000) {
+    navigator.sendBeacon(url, new Blob([json], { type: "application/json" }));
+  } else if (size < 60_000) {
+    fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: json,
+      keepalive: true,
+    }).catch(() => {});
+  } else {
+    try {
+      const pendingSave: PendingSave = {
+        content: (JSON.parse(json) as { content: JSONContent }).content,
+        timestamp: new Date().toISOString(),
+      };
+      localStorage.setItem(`ink-proof-pending-save-${draftId}`, JSON.stringify(pendingSave));
+    } catch {
+      // localStorage quota exceeded — nothing more we can do
+    }
+  }
+}
+
 interface DraftEditorProps {
   draftId: string;
   draftTitle: string;
   initialContent: JSONContent | null;
   sessionId: string | null;
   sessionStartedAt: string;
+  draftUpdatedAt: string;
 }
 
 export function DraftEditor({
@@ -24,8 +58,10 @@ export function DraftEditor({
   initialContent,
   sessionId,
   sessionStartedAt,
+  draftUpdatedAt,
 }: DraftEditorProps) {
   const supabase = useMemo(() => createClient(), []);
+  const router = useRouter();
   const [saveLabel, setSaveLabel] = useState<string>("—");
   const [title, setTitle] = useState(draftTitle);
   const [pasteCount, setPasteCount] = useState(0);
@@ -60,6 +96,18 @@ export function DraftEditor({
   // Snapshot timing.
   const lastSnapshotAtRef = useRef(Date.now());
 
+  // Debounce timer for the 500ms autosave triggered on every keystroke.
+  const debounceTimerRef = useRef<NodeJS.Timeout | null>(null);
+  // Stable ref so the debounce closure always calls the latest flushSave.
+  const flushSaveRef = useRef<() => Promise<void>>(async () => {});
+  // Populated by the Editor child — calling this immediately persists whatever
+  // is currently in the TipTap instance, with no dirty check or debounce.
+  const editorFlushRef = useRef<(() => Promise<void>) | null>(null);
+
+  // Set to true after a successful in-app navigation save so the unmount
+  // cleanup doesn't fire a duplicate write with the same content.
+  const navigationSaveCompletedRef = useRef(false);
+
   // ── Auth sanity-check ─────────────────────────────────────────────────
   useEffect(() => {
     supabase.auth.getUser().then(({ data: { user }, error }) => {
@@ -87,15 +135,56 @@ export function DraftEditor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // ── Content helpers ────────────────────────────────────────────────────
+  // ── localStorage recovery — flush any pending save from a crashed/large-draft exit ──
+  //
+  // If the last session ended with a > 60 KB draft that couldn't be beaconed,
+  // dispatchUnloadPayload wrote it to localStorage. On the next mount we check
+  // whether that entry is newer than the server's updated_at and, if so, flush
+  // it immediately using the authenticated Supabase client, then clear the key.
+  useEffect(() => {
+    const key = `ink-proof-pending-save-${draftId}`;
+    let raw: string | null;
+    try {
+      raw = localStorage.getItem(key);
+    } catch {
+      return; // localStorage unavailable (private browsing restrictions)
+    }
+    if (!raw) return;
 
+    let pending: PendingSave;
+    try {
+      pending = JSON.parse(raw) as PendingSave;
+    } catch {
+      try { localStorage.removeItem(key); } catch { /* ignore */ }
+      return;
+    }
+
+    if (new Date(pending.timestamp) <= new Date(draftUpdatedAt)) {
+      // Server already has a newer or equal version — discard stale entry.
+      try { localStorage.removeItem(key); } catch { /* ignore */ }
+      return;
+    }
+
+    supabase
+      .from("drafts")
+      .update({ content: pending.content, updated_at: new Date().toISOString() })
+      .eq("id", draftId)
+      .then(() => {
+        try { localStorage.removeItem(key); } catch { /* ignore */ }
+      });
+    // supabase, draftId, and draftUpdatedAt are all stable after mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // ── Save draft content ───────────────────────────────────────────────────
   const saveDraftContent = useCallback(
     async (content: JSONContent): Promise<boolean> => {
+      console.log("[saveDraftContent] writing:", JSON.stringify(content).slice(0, 200));
       const { error } = await supabase
         .from("drafts")
         .update({ content, updated_at: new Date().toISOString() })
         .eq("id", draftId);
-      if (error) console.error("[saveDraftContent]", error);
+      console.log("[saveDraftContent] error:", error);
       return !error;
     },
     [supabase, draftId]
@@ -175,6 +264,29 @@ export function DraftEditor({
     return () => document.removeEventListener("visibilitychange", handleVisibilityChange);
   }, []); // no deps — reads from refs which are always current
 
+  // ── Layer 2b — beforeunload (hard navigate, refresh, browser close) ───
+  //
+  // Fires after visibilitychange on browser close, and on refresh/URL change
+  // where visibilitychange may not fire. Only sends content — session stats
+  // are handled by visibilitychange which fires earlier and more reliably.
+  useEffect(() => {
+    const handleBeforeUnload = () => {
+      // Attempt an immediate authenticated save — fire-and-forget because
+      // beforeunload cannot await Promises. Succeeds when the browser lets
+      // the request complete (e.g. refresh, cancelled navigation).
+      void editorFlushRef.current?.();
+
+      // Reliable fallback: beacon / keepalive fetch survive hard page unloads
+      // even when the async save above is cancelled by the browser.
+      const content = currentContentRef.current;
+      const url = `/api/drafts/${draftIdRef.current}/beacon`;
+      const json = JSON.stringify({ content, wordCount: wordCountRef.current });
+      dispatchUnloadPayload(url, json, draftIdRef.current);
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, []); // no deps — reads from refs which are always current
+
   // ── Layer 3 — in-app navigation (component unmount) ───────────────────
   //
   // Direct Supabase calls work here because the browser context is still live
@@ -183,13 +295,17 @@ export function DraftEditor({
   // promises that outlive the component without needing to await them.
   useEffect(() => {
     return () => {
+      // Cancel any pending debounce — the dirty-content save below covers it.
+      if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+
       const content = currentContentRef.current;
       const sId = sessionIdRef.current;
       const startedAt = sessionStartedAtRef.current;
       const dirty = isDirtyRef.current;
       const now = new Date().toISOString();
 
-      if (dirty && content) {
+      console.log("[unmount] dirty:", dirty, "hasContent:", !!content, "navSaveCompleted:", navigationSaveCompletedRef.current);
+      if (dirty && content && !navigationSaveCompletedRef.current) {
         supabase
           .from("drafts")
           .update({ content, updated_at: now })
@@ -286,6 +402,46 @@ export function DraftEditor({
     setCurrentSessionStartedAt(now);
   }, [supabase, draftId]);
 
+  // ── Flush save — debounce target and in-app nav guard ────────────────
+  //
+  // Single save function used by both the 500ms debounce and the "← Drafts"
+  // button. Computes diff stats, persists content, updates the save label,
+  // and appends a session snapshot when 5 minutes have elapsed.
+
+  const flushSave = useCallback(async () => {
+    const content = currentContentRef.current;
+    if (!content) return;
+
+    const text = currentTextRef.current;
+    const changes = diffChars(prevTextRef.current, text);
+    let added = 0, removed = 0;
+    for (const c of changes) {
+      if (c.added && c.count) added += c.count;
+      if (c.removed && c.count) removed += c.count;
+    }
+    editsAddedRef.current += added;
+    editsRemovedRef.current += removed;
+    prevTextRef.current = text;
+
+    const ok = await saveDraftContent(content);
+    if (ok) isDirtyRef.current = false;
+
+    setSaveLabel(
+      ok
+        ? `Saved ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
+        : "Save failed"
+    );
+
+    const now = Date.now();
+    if (now - lastSnapshotAtRef.current >= 5 * 60 * 1000) {
+      lastSnapshotAtRef.current = now;
+      appendSnapshot(content);
+    }
+  }, [saveDraftContent, appendSnapshot]);
+
+  // Keep the ref current so the debounce closure never goes stale.
+  flushSaveRef.current = flushSave;
+
   // ── Editor callbacks ───────────────────────────────────────────────────
 
   const handleContentChange = useCallback(
@@ -294,8 +450,12 @@ export function DraftEditor({
       currentTextRef.current = text;
       wordCountRef.current = countWordsFromText(text);
       isDirtyRef.current = true;
+      if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = setTimeout(() => {
+        void flushSaveRef.current();
+      }, 500);
     },
-    []
+    [] // all writes target stable refs; debounceTimerRef and flushSaveRef don't change
   );
 
   const saveTitle = useCallback(
@@ -336,48 +496,25 @@ export function DraftEditor({
     [supabase]
   );
 
-  /** Called by the 10-second autosave interval in Editor. */
-  const handleSave = useCallback(
-    async (content: JSONContent, text: string): Promise<boolean> => {
-      const changes = diffChars(prevTextRef.current, text);
-      let added = 0, removed = 0;
-      for (const c of changes) {
-        if (c.added && c.count) added += c.count;
-        if (c.removed && c.count) removed += c.count;
-      }
-      editsAddedRef.current += added;
-      editsRemovedRef.current += removed;
-      prevTextRef.current = text;
-
-      const ok = await saveDraftContent(content);
-      if (ok) isDirtyRef.current = false;
-
-      setSaveLabel(
-        ok
-          ? `Saved ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
-          : "Save failed"
-      );
-
-      const now = Date.now();
-      if (now - lastSnapshotAtRef.current >= 5 * 60 * 1000) {
-        lastSnapshotAtRef.current = now;
-        appendSnapshot(content);
-      }
-
-      return ok;
-    },
-    [saveDraftContent, appendSnapshot]
-  );
-
   return (
     <div className="h-screen flex flex-col bg-background">
       <header className="shrink-0 flex items-center justify-between px-6 py-3 border-b border-border">
-        <Link
-          href="/drafts"
+        <button
+          onClick={async () => {
+            // Run the full flushSave: writes content, accumulates diff stats,
+            // resets isDirtyRef. Then mark navigation-save complete so the
+            // unmount handler doesn't fire a duplicate write.
+            await flushSaveRef.current();
+            navigationSaveCompletedRef.current = true;
+            router.push("/drafts");
+            // Invalidate Next.js Router Cache so /drafts re-fetches the
+            // freshly-saved row instead of serving the stale cached payload.
+            router.refresh();
+          }}
           className="text-sm text-muted-foreground hover:text-foreground transition-colors"
         >
           ← Drafts
-        </Link>
+        </button>
         <input
           type="text"
           value={title}
@@ -409,7 +546,8 @@ export function DraftEditor({
       <EditorErrorBoundary>
         <Editor
           initialContent={initialContent}
-          onSave={handleSave}
+          onSave={saveDraftContent}
+          flushSaveRef={editorFlushRef}
           onContentChange={handleContentChange}
           onPaste={handlePaste}
           saveLabel={saveLabel}

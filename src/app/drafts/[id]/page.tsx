@@ -17,7 +17,7 @@ export default async function DraftPage({ params }: Props) {
 
   const { data: draft } = await supabase
     .from("drafts")
-    .select("id, title, content, status")
+    .select("id, title, content, status, updated_at")
     .eq("id", params.id)
     .eq("user_id", user.id)
     .single();
@@ -51,6 +51,7 @@ export default async function DraftPage({ params }: Props) {
       initialContent={initialContent}
       sessionId={session?.id ?? null}
       sessionStartedAt={session?.started_at ?? new Date().toISOString()}
+      draftUpdatedAt={draft.updated_at ?? new Date().toISOString()}
     />
   );
 }
