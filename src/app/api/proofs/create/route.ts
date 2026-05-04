@@ -23,6 +23,23 @@ export async function POST(req: Request) {
     } = await supabase.auth.getUser();
     if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
 
+    // Quota check — must happen before parsing body to fail fast.
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("plan, proofs_this_month")
+      .eq("id", user.id)
+      .single();
+
+    if (
+      (profile as { plan: string; proofs_this_month: number } | null)?.plan === "free" &&
+      ((profile as { plan: string; proofs_this_month: number } | null)?.proofs_this_month ?? 0) >= 3
+    ) {
+      return Response.json(
+        { error: "Monthly proof limit reached. Upgrade to Pro for unlimited proofs." },
+        { status: 403 }
+      );
+    }
+
     let body: CreateProofPayload;
     try {
       body = await req.json();
@@ -177,6 +194,16 @@ export async function POST(req: Request) {
       console.error("[proofs/create] insert error (full):", JSON.stringify(insertError, null, 2));
       return Response.json({ error: "Failed to save proof" }, { status: 500 });
     }
+
+    // Increment monthly counter and finalize draft in parallel.
+    await Promise.all([
+      supabase.rpc("increment_proofs_this_month", { p_user_id: user.id }),
+      supabase
+        .from("drafts")
+        .update({ status: "finalized" })
+        .eq("id", draftId)
+        .eq("user_id", user.id),
+    ]);
 
     return Response.json({ publicId });
   } catch (error) {

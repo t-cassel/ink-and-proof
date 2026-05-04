@@ -50,6 +50,8 @@ interface DraftEditorProps {
   sessionId: string | null;
   sessionStartedAt: string;
   draftUpdatedAt: string;
+  userPlan: string;
+  proofsThisMonth: number;
 }
 
 export function DraftEditor({
@@ -59,6 +61,8 @@ export function DraftEditor({
   sessionId,
   sessionStartedAt,
   draftUpdatedAt,
+  userPlan,
+  proofsThisMonth,
 }: DraftEditorProps) {
   const supabase = useMemo(() => createClient(), []);
   const router = useRouter();
@@ -539,6 +543,8 @@ export function DraftEditor({
             draftId={draftId}
             onFlushSession={flushSession}
             onResumeSession={resumeSession}
+            userPlan={userPlan}
+            proofsThisMonth={proofsThisMonth}
           />
         </div>
       </header>

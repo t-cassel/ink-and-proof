@@ -15,14 +15,22 @@ export default async function DraftPage({ params }: Props) {
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
-  const { data: draft } = await supabase
-    .from("drafts")
-    .select("id, title, content, status, updated_at")
-    .eq("id", params.id)
-    .eq("user_id", user.id)
-    .single();
+  const [{ data: draft }, { data: profile }] = await Promise.all([
+    supabase
+      .from("drafts")
+      .select("id, title, content, status, updated_at, deleted_at")
+      .eq("id", params.id)
+      .eq("user_id", user.id)
+      .single(),
+    supabase
+      .from("profiles")
+      .select("plan, proofs_this_month")
+      .eq("id", user.id)
+      .single(),
+  ]);
 
   if (!draft) notFound();
+  if ((draft as typeof draft & { deleted_at: string | null }).deleted_at) redirect("/drafts");
 
   const initialContent: JSONContent | null = isValidTiptapDoc(draft.content)
     ? (draft.content as JSONContent)
@@ -52,6 +60,8 @@ export default async function DraftPage({ params }: Props) {
       sessionId={session?.id ?? null}
       sessionStartedAt={session?.started_at ?? new Date().toISOString()}
       draftUpdatedAt={draft.updated_at ?? new Date().toISOString()}
+      userPlan={(profile as { plan: string } | null)?.plan ?? "free"}
+      proofsThisMonth={(profile as { proofs_this_month: number } | null)?.proofs_this_month ?? 0}
     />
   );
 }

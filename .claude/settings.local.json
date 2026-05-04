@@ -31,7 +31,9 @@
       "Bash(rm -rf \"/Users/trist/Documents/ink-and-proof-folder/ink-and-proof/src/app/api/sessions/[id]\")",
       "Bash(rm -rf /Users/trist/Documents/ink-and-proof-folder/ink-and-proof/.next/types/app/api/drafts/\\\\[id\\\\])",
       "Bash(rm -rf /Users/trist/Documents/ink-and-proof-folder/ink-and-proof/.next/types/app/api/sessions/\\\\[id\\\\])",
-      "Bash(supabase migration *)"
+      "Bash(supabase migration *)",
+      "Bash(grep -E \"\\\\.\\(tsx|ts|jsx|js\\)$\")",
+      "Bash(npx shadcn@latest *)"
     ]
   }
 }

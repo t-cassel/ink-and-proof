@@ -19,6 +19,8 @@ interface PublishDialogProps {
   draftId: string;
   onFlushSession?: () => Promise<void>;
   onResumeSession?: () => Promise<void>;
+  userPlan: string;
+  proofsThisMonth: number;
 }
 
 function renderFailReason(reason: FailReason, result: TierResult): string {
@@ -35,7 +37,8 @@ function renderFailReason(reason: FailReason, result: TierResult): string {
   }
 }
 
-export function PublishDialog({ draftId, onFlushSession, onResumeSession }: PublishDialogProps) {
+export function PublishDialog({ draftId, onFlushSession, onResumeSession, userPlan, proofsThisMonth }: PublishDialogProps) {
+  const quotaExceeded = userPlan === "free" && proofsThisMonth >= 3;
   const [open, setOpen] = useState(false);
   // Tracks whether a proof was successfully generated so we know not to resume
   // the session when the dialog closes (the draft is finalized, not just paused).
@@ -78,7 +81,7 @@ export function PublishDialog({ draftId, onFlushSession, onResumeSession }: Publ
   }, [tierResult, aiDisclosure]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || quotaExceeded) return;
     setLoading(true);
     setTierResult(null);
     setSubmitError(null);
@@ -156,7 +159,7 @@ export function PublishDialog({ draftId, onFlushSession, onResumeSession }: Publ
       );
       setLoading(false);
     })();
-  }, [open, draftId, supabase, onFlushSession]);
+  }, [open, quotaExceeded, draftId, supabase, onFlushSession]);
 
   const handleSubmit = async () => {
     if (!tierResult) return;
@@ -198,7 +201,7 @@ export function PublishDialog({ draftId, onFlushSession, onResumeSession }: Publ
   };
 
   const handleOpenChange = (nextOpen: boolean) => {
-    if (!nextOpen && !proofGeneratedRef.current) {
+    if (!nextOpen && !proofGeneratedRef.current && !quotaExceeded) {
       // User canceled — reopen a session so timing continues if they keep writing.
       void onResumeSession?.();
     }
@@ -245,11 +248,26 @@ export function PublishDialog({ draftId, onFlushSession, onResumeSession }: Publ
 
             {/* Scrollable body */}
             <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6">
-              {loading && (
+              {quotaExceeded && (
+                <div className="space-y-4">
+                  <p className="text-sm text-muted-foreground leading-relaxed">
+                    You&rsquo;ve used all 3 free proofs this month. Upgrade to Pro for unlimited proofs.
+                  </p>
+                  <a
+                    href="/pricing"
+                    className="inline-flex items-center justify-center rounded-md text-sm font-medium px-4 py-2 transition-colors"
+                    style={{ backgroundColor: "#1a1a1a", color: "#fff" }}
+                  >
+                    Upgrade
+                  </a>
+                </div>
+              )}
+
+              {!quotaExceeded && loading && (
                 <p className="text-sm text-muted-foreground">Reviewing your draft history…</p>
               )}
 
-              {!loading && tierResult && !publicId && (
+              {!quotaExceeded && !loading && tierResult && !publicId && (
                 <>
                   {/* AI Disclosure */}
                   <section>
@@ -339,7 +357,7 @@ export function PublishDialog({ draftId, onFlushSession, onResumeSession }: Publ
               )}
 
               {/* Success state */}
-              {publicId && (
+              {!quotaExceeded && publicId && (
                 <div className="space-y-3">
                   <p className="text-sm font-medium">Proof generated.</p>
                   <p className="text-sm text-muted-foreground">
@@ -356,7 +374,7 @@ export function PublishDialog({ draftId, onFlushSession, onResumeSession }: Publ
                 </div>
               )}
 
-              {submitError && (
+              {!quotaExceeded && submitError && (
                 <p className="text-sm text-destructive">{submitError}</p>
               )}
             </div>
@@ -366,7 +384,7 @@ export function PublishDialog({ draftId, onFlushSession, onResumeSession }: Publ
               className="px-6 py-4 shrink-0 flex items-center justify-end gap-3"
               style={{ borderTop: "1px solid #DDD8CE" }}
             >
-              {publicId ? (
+              {quotaExceeded || publicId ? (
                 <Dialog.Close render={<Button variant="outline" size="sm">Close</Button>} />
               ) : (
                 <>

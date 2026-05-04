@@ -4,12 +4,14 @@ export const dynamic = "force-dynamic";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { formatDuration, countWords, isValidTiptapDoc } from "@/lib/content-utils";
+import { countWords, isValidTiptapDoc } from "@/lib/content-utils";
+import { DraftList } from "./DraftList";
 
 interface DraftRow {
   id: string;
   title: string | null;
   content: unknown;
+  status: string;
   updated_at: string;
 }
 
@@ -20,11 +22,12 @@ export default async function DraftsPage() {
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
-  // Fetch drafts.
+  // Fetch non-deleted drafts.
   const { data: draftsData } = await supabase
     .from("drafts")
-    .select("id, title, content, updated_at")
+    .select("id, title, content, status, updated_at")
     .eq("user_id", user.id)
+    .is("deleted_at", null)
     .order("updated_at", { ascending: false });
 
   const drafts: DraftRow[] = (draftsData as DraftRow[] | null) ?? [];
@@ -76,14 +79,8 @@ export default async function DraftsPage() {
     wordCount: isValidTiptapDoc(draft.content) ? countWords(draft.content) : 0,
     pasteCount: pasteStatsByDraftId[draft.id]?.count ?? 0,
     maxPasteLength: pasteStatsByDraftId[draft.id]?.maxLength ?? 0,
+    status: draft.status,
   }));
-
-  const formatDate = (iso: string) =>
-    new Date(iso).toLocaleDateString([], {
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-    });
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -103,61 +100,7 @@ export default async function DraftsPage() {
       </header>
 
       <main className="flex-1 max-w-3xl w-full mx-auto px-8 py-8">
-        {enriched.length === 0 ? (
-          <div className="flex flex-col items-center justify-center h-64 gap-3">
-            <p className="text-muted-foreground text-sm">No drafts yet.</p>
-            <Link
-              href="/drafts/new"
-              className="text-sm underline underline-offset-2 text-muted-foreground hover:text-foreground transition-colors"
-            >
-              Start your first draft →
-            </Link>
-          </div>
-        ) : (
-          <ul className="divide-y divide-border">
-            {enriched.map((draft) => (
-              <li key={draft.id}>
-                <Link
-                  href={`/drafts/${draft.id}`}
-                  className="flex items-center justify-between py-4 gap-6 group hover:opacity-70 transition-opacity"
-                >
-                  <div className="flex-1 min-w-0">
-                    <p
-                      className="text-base font-medium truncate"
-                      style={{ fontFamily: "var(--font-lora), Georgia, serif" }}
-                    >
-                      {draft.title}
-                    </p>
-                    <p className="text-xs text-muted-foreground mt-0.5">
-                      {formatDate(draft.updatedAt)}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-5 text-xs text-muted-foreground shrink-0 tabular-nums">
-                    <span>{draft.wordCount.toLocaleString()} words</span>
-                    <span className="w-10 text-right">
-                      {draft.totalSeconds > 0
-                        ? formatDuration(draft.totalSeconds)
-                        : "—"}
-                    </span>
-                    {draft.pasteCount > 0 && (
-                      <span
-                        className="hidden md:inline"
-                        title={`${draft.pasteCount} paste${draft.pasteCount === 1 ? "" : "s"}, largest ${draft.maxPasteLength} chars`}
-                      >
-                        {draft.pasteCount}× paste
-                        {draft.maxPasteLength >= 100 && (
-                          <span className="ml-1 opacity-60">
-                            ({draft.maxPasteLength} ch max)
-                          </span>
-                        )}
-                      </span>
-                    )}
-                  </div>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
+        <DraftList drafts={enriched} />
       </main>
     </div>
   );
