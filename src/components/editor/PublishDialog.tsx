@@ -55,6 +55,28 @@ export function PublishDialog({ draftId, onFlushSession, onResumeSession }: Publ
 
   const supabase = useMemo(() => createClient(), []);
 
+  // Derived tier label — recomputed on every checkbox toggle against the cached
+  // behavioral result so the display updates immediately without a useEffect.
+  const displayTier = useMemo(() => {
+    if (!tierResult) return null;
+    const behavioralPassed = !tierResult.failReasons || tierResult.failReasons.length === 0;
+
+    if (aiDisclosure.drafting) {
+      return { label: "Human-Directed", failReasons: null, explanation: "AI was used for writing or drafting." };
+    }
+    if (aiDisclosure.editing) {
+      return behavioralPassed
+        ? { label: "AI-Assisted Editing", failReasons: null, explanation: null }
+        : { label: "Human-Directed", failReasons: tierResult.failReasons ?? null, explanation: null };
+    }
+    if (aiDisclosure.research || aiDisclosure.factcheck) {
+      return behavioralPassed
+        ? { label: "AI-Assisted Research", failReasons: null, explanation: null }
+        : { label: "Human-Directed", failReasons: tierResult.failReasons ?? null, explanation: null };
+    }
+    return { label: tierResult.tier, failReasons: tierResult.failReasons ?? null, explanation: null };
+  }, [tierResult, aiDisclosure]);
+
   useEffect(() => {
     if (!open) return;
     setLoading(true);
@@ -291,10 +313,12 @@ export function PublishDialog({ draftId, onFlushSession, onResumeSession }: Publ
                   <section>
                     <p className="text-sm font-medium mb-1.5">Your proof tier</p>
                     <div className="rounded-lg px-4 py-3" style={{ border: "1px solid #DDD8CE" }}>
-                      <p className="text-sm font-semibold">{tierResult.tier}</p>
-                      {tierResult.failReasons && tierResult.failReasons.length > 0 ? (
+                      <p className="text-sm font-semibold">{displayTier!.label}</p>
+                      {displayTier!.explanation ? (
+                        <p className="text-xs text-muted-foreground mt-1">{displayTier!.explanation}</p>
+                      ) : displayTier!.failReasons && displayTier!.failReasons.length > 0 ? (
                         <ul className="mt-1 space-y-0.5">
-                          {tierResult.failReasons.map((reason) => (
+                          {displayTier!.failReasons.map((reason) => (
                             <li key={reason} className="text-xs text-muted-foreground">
                               {renderFailReason(reason, tierResult)}
                             </li>
