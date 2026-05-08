@@ -225,13 +225,21 @@ function ProvenanceTable({
 export default async function ProofReceiptPage({ params }: Props) {
   const supabase = createAdminClient();
 
-  const { data: proof, error: proofError } = await supabase
+  console.log("[DEBUG] client: service-role (createAdminClient), SUPABASE_SERVICE_ROLE_KEY set:", !!process.env.SUPABASE_SERVICE_ROLE_KEY);
+  console.log("[DEBUG] params.public_id:", params.public_id);
+
+  const proofResponse = await supabase
     .from("proofs")
     .select(
       "id, public_id, draft_id, user_id, title, tier, session_count, total_duration_seconds, edit_density, methodology_version, ai_disclosure, created_at, signature"
     )
     .eq("public_id", params.public_id)
     .single();
+
+  console.log("[DEBUG] proofResponse.data:", proofResponse.data);
+  console.log("[DEBUG] proofResponse.error:", proofResponse.error);
+
+  const { data: proof, error: proofError } = proofResponse;
 
   if (!proof) {
     console.log("[ProofReceiptPage] proof not found for public_id:", params.public_id, "error:", proofError);
