@@ -1,0 +1,19 @@
+@media (max-width: 640px) {
+    .outer { padding-left: 16px; padding-right: 16px; }
+    .metaGrid { grid-template-columns: 1fr 1fr; }
+    .metaCell:nth-child(3),
+    .metaCell:nth-child(4) { border-top: none; border-right: none; }
+    .sparkline { width: 100%; height: auto; }
+    .provenanceScroll { overflow-x: auto; }
+  }
+  
+  .toggleGlyph::before { content: "+"; }
+  details[open] summary .toggleGlyph::before { content: "−"; }
+  
+  .footerLink {
+    text-decoration: none;
+    border-bottom: 0.5px solid #B4AC9A;
+    color: #4A453C;
+    font-size: 13px;
+  }
+  .footerLink:hover { opacity: 0.75; }
