@@ -225,7 +225,7 @@ function ProvenanceTable({
 export default async function ProofReceiptPage({ params }: Props) {
   const supabase = createAdminClient();
 
-  const { data: proof } = await supabase
+  const { data: proof, error: proofError } = await supabase
     .from("proofs")
     .select(
       "id, public_id, draft_id, user_id, title, tier, session_count, total_duration_seconds, edit_density, methodology_version, ai_disclosure, created_at, signature"
@@ -233,7 +233,10 @@ export default async function ProofReceiptPage({ params }: Props) {
     .eq("public_id", params.public_id)
     .single();
 
-  if (!proof) notFound();
+  if (!proof) {
+    console.log("[ProofReceiptPage] proof not found for public_id:", params.public_id, "error:", proofError);
+    notFound();
+  }
 
   const [{ data: profile }, { data: sessionRows }, { data: pasteRows }] = await Promise.all([
     supabase
