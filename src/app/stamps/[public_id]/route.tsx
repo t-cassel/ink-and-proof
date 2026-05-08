@@ -21,7 +21,7 @@ export async function GET(_req: Request, { params }: Ctx) {
   const publicId = params.public_id.replace(/\.png$/, "");
 
   const supabase = createAdminClient();
-  const { data: proof, error } = await supabase
+  const { data: proof } = await supabase
     .from("proofs")
     .select("tier, created_at")
     .eq("public_id", publicId)

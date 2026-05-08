@@ -298,6 +298,7 @@ export function DraftEditor({
   // are no stale-closure bugs. .then(() => {}) makes the thenables fire as
   // promises that outlive the component without needing to await them.
   useEffect(() => {
+    const draftId = draftIdRef.current;
     return () => {
       // Cancel any pending debounce — the dirty-content save below covers it.
       if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
@@ -313,7 +314,7 @@ export function DraftEditor({
         supabase
           .from("drafts")
           .update({ content, updated_at: now })
-          .eq("id", draftIdRef.current)
+          .eq("id", draftId)
           .then(() => {});
       }
 
