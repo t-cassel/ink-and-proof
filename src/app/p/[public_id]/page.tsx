@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@supabase/supabase-js";
 import {
   formatDisclosure,
   formatDuration,
@@ -22,7 +22,10 @@ interface Props {
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const supabase = createAdminClient();
+  const supabase = createClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!
+  );
   const { data: proof } = await supabase
     .from("proofs")
     .select("title, tier, created_at")
@@ -223,7 +226,10 @@ function ProvenanceTable({
 }
 
 export default async function ProofReceiptPage({ params }: Props) {
-  const supabase = createAdminClient();
+  const supabase = createClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!
+  );
 
   console.log("[DEBUG] client: service-role (createAdminClient), SUPABASE_SERVICE_ROLE_KEY set:", !!process.env.SUPABASE_SERVICE_ROLE_KEY);
   console.log("[DEBUG] params.public_id:", params.public_id);
