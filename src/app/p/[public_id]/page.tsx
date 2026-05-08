@@ -10,8 +10,7 @@ import {
   TIER_DEFINITIONS,
 } from "@/lib/proof/format";
 import styles from './receipt.module.css';
-// remove the <style>{...}</style> block entirely
-// and reference styles.outer, styles.metaGrid, styles.toggleGlyph, etc. on the elements
+import { AuthorEmbedPanel } from './AuthorEmbedPanel';
 
 export const revalidate = 60;
 export async function generateStaticParams() {
@@ -103,7 +102,7 @@ function SparklineSVG({ sessions }: { sessions: SessionRow[] }) {
         width={240}
         height={52}
         style={{ display: "block", margin: "0 auto", overflow: "visible" }}
-        className="receipt-sparkline"
+        className={styles.sparkline}
       >
         <line x1={0} y1={51.25} x2={240} y2={51.25} stroke="#B4AC9A" strokeWidth={0.5} />
         {bars.map((bar, i) => (
@@ -275,6 +274,7 @@ export default async function ProofReceiptPage({ params }: Props) {
   const editDensityPct =
     proof.edit_density != null ? Math.round(Number(proof.edit_density) * 100) : null;
   const verifiedDate = formatDate(proof.created_at);
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://inkandproof.com";
 
   let substackHostname: string | null = null;
   if (substackUrl) {
@@ -307,31 +307,9 @@ export default async function ProofReceiptPage({ params }: Props) {
         padding: "48px 16px 64px",
       }}
     >
-      <style>{`
-        @media (max-width: 640px) {
-          .receipt-outer { padding-left: 16px !important; padding-right: 16px !important; }
-          .receipt-meta-grid { grid-template-columns: 1fr 1fr !important; }
-          .receipt-meta-cell:nth-child(3),
-          .receipt-meta-cell:nth-child(4) { border-top: none !important; }
-          .receipt-meta-cell:nth-child(3),
-          .receipt-meta-cell:nth-child(4) { border-right: none !important; }
-          .receipt-sparkline { width: 100% !important; height: auto !important; }
-          .receipt-provenance-scroll { overflow-x: auto; }
-        }
-        details[open] summary .toggle-glyph::before { content: "−"; }
-        .toggle-glyph::before { content: "+"; }
-        .receipt-footer-link {
-          text-decoration: none;
-          border-bottom: 0.5px solid #B4AC9A;
-          color: #4A453C;
-          font-size: 13px;
-        }
-        .receipt-footer-link:hover { opacity: 0.75; }
-      `}</style>
-
       {/* Outer container */}
       <div
-        className="receipt-outer"
+        className={styles.outer}
         style={{
           maxWidth: 720,
           margin: "0 auto",
@@ -490,7 +468,7 @@ export default async function ProofReceiptPage({ params }: Props) {
             }}
           >
             <div
-              className="receipt-meta-grid"
+              className={styles.metaGrid}
               style={{
                 display: "grid",
                 gridTemplateColumns: "1fr 1fr 1fr 1fr",
@@ -507,7 +485,7 @@ export default async function ProofReceiptPage({ params }: Props) {
               ].map((cell, i) => (
                 <div
                   key={cell.label}
-                  className="receipt-meta-cell"
+                  className={styles.metaCell}
                   style={{
                     textAlign: "center",
                     padding: "0 12px",
@@ -563,15 +541,23 @@ export default async function ProofReceiptPage({ params }: Props) {
                 Provenance Detail
               </span>
               <span
-                className="toggle-glyph"
+                className={styles.toggleGlyph}
                 style={{ fontSize: 16, color: token.muted2 }}
               />
             </summary>
-            <div className="receipt-provenance-scroll" style={{ paddingBottom: 20 }}>
+            <div className={styles.provenanceScroll} style={{ paddingBottom: 20 }}>
               <ProvenanceTable sessions={sessions} pastesBySession={pastesBySession} />
             </div>
           </details>
         </div>
+
+        <AuthorEmbedPanel
+          proofUserId={proof.user_id}
+          publicId={proof.public_id}
+          siteUrl={siteUrl}
+          tierLabel={tierLabel}
+          verifiedDate={verifiedDate}
+        />
 
         {/* Footer */}
         <div
@@ -581,10 +567,10 @@ export default async function ProofReceiptPage({ params }: Props) {
           }}
         >
           <div style={{ display: "flex", justifyContent: "center", gap: 28, marginBottom: 18 }}>
-            <a href="/how-it-works" className="receipt-footer-link">
+            <a href="/how-it-works" className={styles.footerLink}>
               How it works
             </a>
-            <a href={`/verify/${proof.public_id}`} className="receipt-footer-link">
+            <a href={`/verify/${proof.public_id}`} className={styles.footerLink}>
               Verify signature
             </a>
           </div>
