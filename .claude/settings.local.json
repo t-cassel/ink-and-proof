@@ -33,7 +33,18 @@
       "Bash(rm -rf /Users/trist/Documents/ink-and-proof-folder/ink-and-proof/.next/types/app/api/sessions/\\\\[id\\\\])",
       "Bash(supabase migration *)",
       "Bash(grep -E \"\\\\.\\(tsx|ts|jsx|js\\)$\")",
-      "Bash(npx shadcn@latest *)"
+      "Bash(npx shadcn@latest *)",
+      "Bash(git add *)",
+      "Bash(git commit -m ' *)",
+      "Bash(git push *)",
+      "mcp__claude_ai_Vercel__list_teams",
+      "mcp__claude_ai_Vercel__get_deployment",
+      "Read(//Users/trist/Documents/ink-and-proof-folder/**)",
+      "Bash(vercel whoami *)",
+      "mcp__claude_ai_Vercel__list_projects",
+      "Bash(python3 -c \"import sys,json; d=json.load\\(sys.stdin\\); print\\(d.get\\('token',''\\)[:8]+'...'\\)\")",
+      "Bash(env)",
+      "Bash(git diff *)"
     ]
   }
 }

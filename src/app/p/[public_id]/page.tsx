@@ -226,45 +226,50 @@ function ProvenanceTable({
 }
 
 export default async function ProofReceiptPage({ params }: Props) {
-  const supabase = createClient(
+  const adminSupabase = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.SUPABASE_SERVICE_ROLE_KEY!
   );
 
-  console.log("[DEBUG] client: service-role (createAdminClient), SUPABASE_SERVICE_ROLE_KEY set:", !!process.env.SUPABASE_SERVICE_ROLE_KEY);
-  console.log("[DEBUG] params.public_id:", params.public_id);
+  console.log("[ProofReceiptPage] env check — NEXT_PUBLIC_SUPABASE_URL defined:", !!process.env.NEXT_PUBLIC_SUPABASE_URL, "SUPABASE_SERVICE_ROLE_KEY defined:", !!process.env.SUPABASE_SERVICE_ROLE_KEY);
 
-  const proofResponse = await supabase
-    .from("proofs")
-    .select(
-      "id, public_id, draft_id, user_id, title, tier, session_count, total_duration_seconds, edit_density, methodology_version, ai_disclosure, created_at, signature"
-    )
-    .eq("public_id", params.public_id)
-    .single();
+  const [
+    { data: proof, error: proofError },
+    { data: rows, count, error: rowsError },
+  ] = await Promise.all([
+    adminSupabase
+      .from("proofs")
+      .select(
+        "id, public_id, draft_id, user_id, title, tier, session_count, total_duration_seconds, edit_density, methodology_version, ai_disclosure, created_at, signature"
+      )
+      .eq("public_id", params.public_id)
+      .single(),
+    adminSupabase
+      .from("proofs")
+      .select("public_id", { count: "exact" })
+      .eq("public_id", params.public_id),
+  ]);
 
-  console.log("[DEBUG] proofResponse.data:", proofResponse.data);
-  console.log("[DEBUG] proofResponse.error:", proofResponse.error);
-
-  const { data: proof, error: proofError } = proofResponse;
+  console.log("[ProofReceiptPage] parallel count query — rows:", rows?.length, "count:", count, "error:", rowsError ? JSON.stringify(rowsError) : null);
 
   if (!proof) {
-    console.log("[ProofReceiptPage] proof not found for public_id:", params.public_id, "error:", proofError);
+    console.error("[ProofReceiptPage] proof not found:", params.public_id, "full error:", JSON.stringify(proofError));
     notFound();
   }
 
   const [{ data: profile }, { data: sessionRows }, { data: pasteRows }] = await Promise.all([
-    supabase
+    adminSupabase
       .from("profiles")
       .select("display_name, substack_url")
       .eq("id", proof.user_id)
       .single(),
-    supabase
+    adminSupabase
       .from("sessions")
       .select("id, started_at, ended_at, duration_seconds, word_count_start, word_count_end, edits_added, edits_removed")
       .eq("draft_id", proof.draft_id)
       .not("ended_at", "is", null)
       .order("started_at", { ascending: true }),
-    supabase
+    adminSupabase
       .from("paste_events")
       .select("session_id, pasted_length")
       .eq("draft_id", proof.draft_id),
