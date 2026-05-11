@@ -25,7 +25,6 @@ export async function middleware(request: NextRequest) {
     }
   );
 
-  // IMPORTANT: must call getUser() to refresh the session before any redirects
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -33,20 +32,23 @@ export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   // Unauthenticated users can't access protected routes
-  if (!user && pathname.startsWith("/dashboard")) {
+  if (
+    !user &&
+    (pathname.startsWith("/dashboard") || pathname.startsWith("/drafts"))
+  ) {
     const url = request.nextUrl.clone();
     url.pathname = "/auth/sign-in";
     return NextResponse.redirect(url);
   }
 
-  // Authenticated users skip the auth pages
+  // Authenticated users skip the auth pages (but NOT /auth/callback)
   if (
     user &&
     (pathname.startsWith("/auth/sign-in") ||
       pathname.startsWith("/auth/sign-up"))
   ) {
     const url = request.nextUrl.clone();
-    url.pathname = "/dashboard";
+    url.pathname = "/drafts";
     return NextResponse.redirect(url);
   }
 
