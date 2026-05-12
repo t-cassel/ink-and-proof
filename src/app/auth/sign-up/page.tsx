@@ -7,21 +7,33 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { signUp } from "./actions";
 
+const REQUIREMENTS = [
+  { key: "length", label: "At least 8 characters", test: (p: string) => p.length >= 8 },
+  { key: "upper", label: "One uppercase letter", test: (p: string) => /[A-Z]/.test(p) },
+  { key: "lower", label: "One lowercase letter", test: (p: string) => /[a-z]/.test(p) },
+  { key: "number", label: "One number", test: (p: string) => /[0-9]/.test(p) },
+  { key: "special", label: "One special character (!@#$%^&*…)", test: (p: string) => /[^A-Za-z0-9]/.test(p) },
+];
+
 export default function SignUpPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [sent, setSent] = useState(false);
   const [sentEmail, setSentEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+
+  const checks = REQUIREMENTS.map((r) => ({ ...r, met: r.test(password) }));
+  const allMet = checks.every((c) => c.met);
+  const passwordsMatch = password.length > 0 && password === confirm;
+  const canSubmit = allMet && passwordsMatch && !loading;
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = e.currentTarget;
     const email = (form.elements.namedItem("email") as HTMLInputElement).value;
-    const password = (form.elements.namedItem("password") as HTMLInputElement)
-      .value;
-    const confirm = (form.elements.namedItem("confirm") as HTMLInputElement)
-      .value;
 
+    if (!allMet) return;
     if (password !== confirm) {
       setError("Passwords do not match.");
       return;
@@ -69,32 +81,58 @@ export default function SignUpPage() {
           />
         </Field>
 
-        <Field label="Password" htmlFor="password">
+        <div className="space-y-1.5">
+          <Label htmlFor="password">Password</Label>
           <Input
             id="password"
             name="password"
             type="password"
             autoComplete="new-password"
             required
-            minLength={8}
-            placeholder="8 characters minimum"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="8+ characters"
           />
-        </Field>
+          {password.length > 0 && (
+            <ul className="mt-2 space-y-1">
+              {checks.map((c) => (
+                <li key={c.key} className="flex items-center gap-2 text-xs">
+                  <span
+                    className={
+                      c.met ? "text-emerald-600" : "text-stone-400"
+                    }
+                  >
+                    {c.met ? "✓" : "○"}
+                  </span>
+                  <span className={c.met ? "text-stone-700" : "text-stone-400"}>
+                    {c.label}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
 
-        <Field label="Confirm password" htmlFor="confirm">
+        <div className="space-y-1.5">
+          <Label htmlFor="confirm">Confirm password</Label>
           <Input
             id="confirm"
             name="confirm"
             type="password"
             autoComplete="new-password"
             required
+            value={confirm}
+            onChange={(e) => setConfirm(e.target.value)}
             placeholder="Repeat your password"
           />
-        </Field>
+          {confirm.length > 0 && !passwordsMatch && (
+            <p className="text-xs text-destructive">Passwords do not match.</p>
+          )}
+        </div>
 
         {error && <p className="text-sm text-destructive">{error}</p>}
 
-        <Button type="submit" disabled={loading} className="mt-2 w-full">
+        <Button type="submit" disabled={!canSubmit} className="mt-2 w-full">
           {loading ? "Creating account…" : "Create account"}
         </Button>
       </form>
