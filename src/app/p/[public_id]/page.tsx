@@ -210,7 +210,6 @@ function ProvenanceTable({
                   +{wordsAdded}
                 </td>
                 <td style={{ padding: "7px 8px", textAlign: "right", color: "#1A1A1A" }}>
-                  {/* U+2212 minus */}
                   {wordsRemoved > 0 ? `−${wordsRemoved}` : "—"}
                 </td>
                 <td style={{ padding: "7px 8px", textAlign: "right", color: "#1A1A1A" }}>
@@ -231,11 +230,8 @@ export default async function ProofReceiptPage({ params }: Props) {
     process.env.SUPABASE_SERVICE_ROLE_KEY!
   );
 
-  console.log("[ProofReceiptPage] env check — NEXT_PUBLIC_SUPABASE_URL defined:", !!process.env.NEXT_PUBLIC_SUPABASE_URL, "SUPABASE_SERVICE_ROLE_KEY defined:", !!process.env.SUPABASE_SERVICE_ROLE_KEY);
-
   const [
     { data: proof, error: proofError },
-    { data: rows, count, error: rowsError },
   ] = await Promise.all([
     adminSupabase
       .from("proofs")
@@ -244,13 +240,7 @@ export default async function ProofReceiptPage({ params }: Props) {
       )
       .eq("public_id", params.public_id)
       .single(),
-    adminSupabase
-      .from("proofs")
-      .select("public_id", { count: "exact" })
-      .eq("public_id", params.public_id),
   ]);
-
-  console.log("[ProofReceiptPage] parallel count query — rows:", rows?.length, "count:", count, "error:", rowsError ? JSON.stringify(rowsError) : null);
 
   if (!proof) {
     console.error("[ProofReceiptPage] proof not found:", params.public_id, "full error:", JSON.stringify(proofError));
