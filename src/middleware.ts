@@ -34,7 +34,9 @@ export async function middleware(request: NextRequest) {
   // Unauthenticated users can't access protected routes
   if (
     !user &&
-    (pathname.startsWith("/dashboard") || pathname.startsWith("/drafts"))
+    (pathname.startsWith("/dashboard") ||
+      pathname.startsWith("/drafts") ||
+      pathname.startsWith("/account"))
   ) {
     const url = request.nextUrl.clone();
     url.pathname = "/auth/sign-in";
