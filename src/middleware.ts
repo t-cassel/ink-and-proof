@@ -4,13 +4,14 @@ import { NextResponse, type NextRequest } from "next/server";
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  // Rewrite /@username → /profile/username so Next.js file routing isn't
+  // Rewrite /@username → /u/username so Next.js file routing isn't
   // confused by the @ prefix (which Next.js reserves for parallel routes).
+  // Only matches lowercase alphanumeric usernames; leaves all other paths untouched.
   if (pathname.startsWith("/@")) {
     const username = pathname.slice(2);
-    if (username && !username.includes("/")) {
+    if (/^[a-z0-9_]+$/.test(username)) {
       const url = request.nextUrl.clone();
-      url.pathname = `/profile/${username}`;
+      url.pathname = `/u/${username}`;
       return NextResponse.rewrite(url);
     }
   }
