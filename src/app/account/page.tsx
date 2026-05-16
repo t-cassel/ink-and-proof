@@ -4,6 +4,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { ManageButton } from "./ManageButton";
+import { ProfileForm } from "./ProfileForm";
 
 export default async function AccountPage({
   searchParams,
@@ -18,14 +19,25 @@ export default async function AccountPage({
 
   const { data: profile } = await supabase
     .from("profiles")
-    .select("plan, stripe_customer_id")
+    .select("plan, stripe_customer_id, display_name, username, bio, substack_url")
     .eq("id", user.id)
     .single();
 
-  type ProfileRow = { plan: string; stripe_customer_id: string | null } | null;
+  type ProfileRow = {
+    plan: string;
+    stripe_customer_id: string | null;
+    display_name: string | null;
+    username: string | null;
+    bio: string | null;
+    substack_url: string | null;
+  } | null;
+
   const p = profile as ProfileRow;
   const plan = p?.plan ?? "free";
   const justUpgraded = typeof searchParams.session_id === "string";
+
+  const siteUrl =
+    process.env.NEXT_PUBLIC_SITE_URL ?? "https://inkandproof.com";
 
   async function signOut() {
     "use server";
@@ -42,7 +54,7 @@ export default async function AccountPage({
           className="text-xl font-semibold tracking-tight"
           style={{ fontFamily: "var(--font-lora), Georgia, serif" }}
         >
-          Ink & Proof
+          Ink &amp; Proof
         </Link>
         <form action={signOut}>
           <button
@@ -69,6 +81,7 @@ export default async function AccountPage({
         </h1>
 
         <div className="space-y-6">
+          {/* Email */}
           <div className="border-b border-border pb-6">
             <p className="text-xs text-muted-foreground uppercase tracking-wide mb-1">
               Email
@@ -76,7 +89,8 @@ export default async function AccountPage({
             <p className="text-sm">{user.email}</p>
           </div>
 
-          <div className={plan === "paid" ? "border-b border-border pb-6" : ""}>
+          {/* Plan */}
+          <div className={`border-b border-border pb-6`}>
             <p className="text-xs text-muted-foreground uppercase tracking-wide mb-1">
               Plan
             </p>
@@ -95,14 +109,53 @@ export default async function AccountPage({
             </div>
           </div>
 
+          {/* Billing — paid only */}
           {plan === "paid" && (
-            <div>
+            <div className="border-b border-border pb-6">
               <p className="text-xs text-muted-foreground uppercase tracking-wide mb-3">
                 Billing
               </p>
               <ManageButton />
             </div>
           )}
+
+          {/* Profile */}
+          <div>
+            <div className="flex items-baseline justify-between mb-4">
+              <p className="text-xs text-muted-foreground uppercase tracking-wide">
+                Profile
+              </p>
+              {p?.username && (
+                <a
+                  href={`/@${p.username}`}
+                  className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground transition-colors"
+                >
+                  View archive →
+                </a>
+              )}
+            </div>
+
+            {plan === "free" && (
+              <p className="text-xs text-muted-foreground mb-4">
+                Set a username now. Your public archive page unlocks on{" "}
+                <Link
+                  href="/pricing"
+                  className="underline underline-offset-2 hover:text-foreground transition-colors"
+                >
+                  Pro
+                </Link>
+                .
+              </p>
+            )}
+
+            <ProfileForm
+              displayName={p?.display_name ?? ""}
+              username={p?.username ?? ""}
+              bio={p?.bio ?? ""}
+              substackUrl={p?.substack_url ?? ""}
+              siteUrl={siteUrl}
+            />
+          </div>
         </div>
       </main>
     </div>

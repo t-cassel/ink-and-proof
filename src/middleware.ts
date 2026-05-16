@@ -2,6 +2,19 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
 export async function middleware(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+
+  // Rewrite /@username → /profile/username so Next.js file routing isn't
+  // confused by the @ prefix (which Next.js reserves for parallel routes).
+  if (pathname.startsWith("/@")) {
+    const username = pathname.slice(2);
+    if (username && !username.includes("/")) {
+      const url = request.nextUrl.clone();
+      url.pathname = `/profile/${username}`;
+      return NextResponse.rewrite(url);
+    }
+  }
+
   let supabaseResponse = NextResponse.next({ request });
 
   const supabase = createServerClient(
@@ -29,8 +42,6 @@ export async function middleware(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  const { pathname } = request.nextUrl;
-
   // Unauthenticated users can't access protected routes
   if (
     !user &&
@@ -43,7 +54,7 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
-  // Authenticated users skip the auth pages (but NOT /auth/callback)
+  // Authenticated users skip the auth pages (but NOT /auth/callback, /auth/forgot-password, /auth/reset-password)
   if (
     user &&
     (pathname.startsWith("/auth/sign-in") ||

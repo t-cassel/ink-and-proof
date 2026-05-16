@@ -61,6 +61,14 @@ export default function SignInPage() {
             required
             placeholder="Your password"
           />
+          <div className="text-right">
+            <Link
+              href="/auth/forgot-password"
+              className="text-xs text-stone-400 hover:text-stone-600"
+            >
+              Forgot password?
+            </Link>
+          </div>
         </div>
 
         {error && <p className="text-sm text-destructive">{error}</p>}

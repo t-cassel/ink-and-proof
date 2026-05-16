@@ -1,0 +1,101 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { createClient } from "@/lib/supabase/client";
+
+export default function ResetPasswordPage() {
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [ready, setReady] = useState(false);
+  const router = useRouter();
+  const searchParams = useSearchParams();
+
+  useEffect(() => {
+    const tokenHash = searchParams.get("token_hash");
+    const type = searchParams.get("type");
+
+    if (tokenHash && type === "recovery") {
+      const supabase = createClient();
+      supabase.auth
+        .verifyOtp({ token_hash: tokenHash, type: "recovery" })
+        .then(({ error }) => {
+          if (error) setError(error.message);
+          else setReady(true);
+        });
+    } else {
+      setError("Invalid or missing reset link. Please request a new one.");
+    }
+  }, [searchParams]);
+
+  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (password !== confirm) {
+      setError("Passwords do not match.");
+      return;
+    }
+    const supabase = createClient();
+    setLoading(true);
+    setError("");
+    const { error } = await supabase.auth.updateUser({ password });
+    if (error) {
+      setError(error.message);
+    } else {
+      router.push("/drafts");
+    }
+    setLoading(false);
+  }
+
+  return (
+    <div className="py-16">
+      <div className="text-center">
+        <h1
+          className="text-3xl tracking-tight text-stone-800"
+          style={{ fontFamily: "Georgia, 'Times New Roman', serif" }}
+        >
+          Ink &amp; Proof
+        </h1>
+        <p className="mt-2 text-sm text-stone-500">Set a new password</p>
+      </div>
+
+      {error && (
+        <p className="mt-10 text-center text-sm text-destructive">{error}</p>
+      )}
+
+      {ready && !error && (
+        <form onSubmit={handleSubmit} className="mt-10 space-y-5">
+          <div className="space-y-1.5">
+            <Label htmlFor="password">New password</Label>
+            <Input
+              id="password"
+              type="password"
+              required
+              minLength={8}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="confirm">Confirm password</Label>
+            <Input
+              id="confirm"
+              type="password"
+              required
+              minLength={8}
+              value={confirm}
+              onChange={(e) => setConfirm(e.target.value)}
+            />
+          </div>
+          <Button type="submit" disabled={loading} className="mt-2 w-full">
+            {loading ? "Updating…" : "Set new password"}
+          </Button>
+        </form>
+      )}
+    </div>
+  );
+}
