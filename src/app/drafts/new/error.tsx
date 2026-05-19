@@ -1,12 +1,7 @@
 "use client";
 
 import Link from "next/link";
-
-interface Props {
-  error: Error & { digest?: string };
-}
-
-export default function NewDraftError(_props: Props) {
+export default function NewDraftError() {
   return (
     <div className="h-screen flex flex-col items-center justify-center gap-4 px-6 text-center">
       <p className="text-sm font-medium text-destructive">
