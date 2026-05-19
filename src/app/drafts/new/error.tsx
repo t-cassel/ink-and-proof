@@ -6,7 +6,7 @@ interface Props {
   error: Error & { digest?: string };
 }
 
-export default function NewDraftError({ error }: Props) {
+export default function NewDraftError({ error: _error }: Props) {
   return (
     <div className="h-screen flex flex-col items-center justify-center gap-4 px-6 text-center">
       <p className="text-sm font-medium text-destructive">
