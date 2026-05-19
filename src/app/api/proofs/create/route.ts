@@ -148,7 +148,7 @@ export async function POST(req: Request) {
       signature = signProof(canonicalProof);
     } catch (err) {
       console.error("[proofs/create] signing failed:", err);
-      return Response.json({ error: "Signing unavailable" }, { status: 500 });
+      return Response.json({ error: "Couldn't generate your proof. Please try again." }, { status: 500 });
     }
 
     const TIER_TO_DB: Record<string, string> = {
@@ -208,6 +208,6 @@ export async function POST(req: Request) {
     return Response.json({ publicId });
   } catch (error) {
     console.error("Proof create error:", error);
-    return Response.json({ error: "Internal server error" }, { status: 500 });
+    return Response.json({ error: "Something went wrong. Please try again." }, { status: 500 });
   }
 }

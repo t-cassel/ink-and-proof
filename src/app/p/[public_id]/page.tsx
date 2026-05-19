@@ -40,7 +40,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     title: `${proof.title} — Ink & Proof`,
     description: `A ${tierLabel} proof, certified ${date}.`,
     openGraph: {
-      images: [`/p/${params.public_id}/opengraph-image`],
+      images: [`/api/og/receipt?id=${params.public_id}`],
+    },
+    twitter: {
+      card: "summary_large_image",
+      images: [`/api/og/receipt?id=${params.public_id}`],
     },
   };
 }
@@ -180,6 +184,22 @@ function ProvenanceTable({
           </tr>
         </thead>
         <tbody>
+          {sessions.length === 0 && (
+            <tr>
+              <td
+                colSpan={5}
+                style={{
+                  padding: "24px 8px",
+                  textAlign: "center",
+                  fontStyle: "italic",
+                  color: "#6B6358",
+                  fontSize: 13,
+                }}
+              >
+                No session data recorded.
+              </td>
+            </tr>
+          )}
           {sessions.map((s, i) => {
             const wordsAdded = Math.max(0, s.word_count_end - s.word_count_start);
             const wordsRemoved = s.edits_removed;

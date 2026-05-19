@@ -12,7 +12,9 @@ export default function NewDraftError({ error }: Props) {
       <p className="text-sm font-medium text-destructive">
         Couldn&apos;t create draft
       </p>
-      <p className="text-xs text-muted-foreground max-w-sm">{error.message}</p>
+      <p className="text-xs text-muted-foreground max-w-sm">
+        Something went wrong while creating your draft. Please try again.
+      </p>
       <Link
         href="/drafts"
         className="text-xs underline underline-offset-2 text-muted-foreground hover:text-foreground transition-colors"

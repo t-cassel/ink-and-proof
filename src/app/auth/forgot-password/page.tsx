@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { createClient } from "@/lib/supabase/client";
+import { FormError } from "@/components/ui/form-error";
 
 export default function ForgotPasswordPage() {
   const [loading, setLoading] = useState(false);
@@ -24,7 +25,12 @@ export default function ForgotPasswordPage() {
       redirectTo: "https://inkandproof.com/auth/reset-password",
     });
     if (error) {
-      setError(error.message);
+      const lower = error.message.toLowerCase();
+      setError(
+        lower.includes("rate limit") || lower.includes("too many")
+          ? "Too many requests. Please wait a few minutes and try again."
+          : "Couldn't send the reset link. Please try again."
+      );
     } else {
       setSubmitted(true);
     }
@@ -61,7 +67,7 @@ export default function ForgotPasswordPage() {
             />
           </div>
 
-          {error && <p className="text-sm text-destructive">{error}</p>}
+          <FormError message={error} />
 
           <Button type="submit" disabled={loading} className="mt-2 w-full">
             {loading ? "Sending…" : "Send reset link"}

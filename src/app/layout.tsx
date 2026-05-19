@@ -9,9 +9,26 @@ const lora = Lora({
   display: "swap",
 });
 
+const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://inkandproof.com";
+
 export const metadata: Metadata = {
   title: "Ink & Proof",
-  description: "A verified human-writing stamp for Substack writers",
+  description: "A verified human-writing record for serious writers.",
+  metadataBase: new URL(siteUrl),
+  openGraph: {
+    siteName: "Ink & Proof",
+    title: "Ink & Proof",
+    description: "A verified human-writing record for serious writers.",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Ink & Proof",
+    description: "A verified human-writing record for serious writers.",
+  },
+  icons: {
+    icon: { url: "/favicon.svg", type: "image/svg+xml" },
+  },
 };
 
 export default function RootLayout({

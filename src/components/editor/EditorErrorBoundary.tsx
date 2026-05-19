@@ -30,10 +30,10 @@ export class EditorErrorBoundary extends Component<Props, State> {
     if (this.state.error) {
       return (
         <div className="flex flex-col flex-1 items-center justify-center gap-3 text-sm text-muted-foreground p-8">
-          <p className="font-medium text-destructive">Editor failed to load</p>
-          <pre className="text-xs bg-muted rounded p-3 max-w-lg overflow-auto whitespace-pre-wrap">
-            {this.state.error.message}
-          </pre>
+          <p className="font-medium text-destructive">The editor couldn&apos;t load</p>
+          <p className="text-xs max-w-sm text-center">
+            Something went wrong while starting the editor. Your draft is safe — try reloading.
+          </p>
           <button
             onClick={() => this.setState({ error: null })}
             className="text-xs underline underline-offset-2 hover:text-foreground transition-colors"

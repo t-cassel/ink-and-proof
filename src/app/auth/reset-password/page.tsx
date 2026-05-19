@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { createClient } from "@/lib/supabase/client";
+import { FormError } from "@/components/ui/form-error";
 
 function ResetPasswordForm() {
   const [password, setPassword] = useState("");
@@ -25,8 +26,16 @@ function ResetPasswordForm() {
       supabase.auth
         .verifyOtp({ token_hash: tokenHash, type: "recovery" })
         .then(({ error }) => {
-          if (error) setError(error.message);
-          else setReady(true);
+          if (error) {
+            const lower = error.message.toLowerCase();
+            setError(
+              lower.includes("expired") || lower.includes("invalid")
+                ? "This reset link has expired. Please request a new one."
+                : "Invalid reset link. Please request a new one."
+            );
+          } else {
+            setReady(true);
+          }
         });
     } else {
       setError("Invalid or missing reset link. Please request a new one.");
@@ -44,7 +53,12 @@ function ResetPasswordForm() {
     setError("");
     const { error } = await supabase.auth.updateUser({ password });
     if (error) {
-      setError(error.message);
+      const lower = error.message.toLowerCase();
+      setError(
+        lower.includes("same") || lower.includes("different")
+          ? "Your new password must be different from your current one."
+          : "Couldn't update your password. Please try again."
+      );
     } else {
       router.push("/drafts");
     }
@@ -63,9 +77,7 @@ function ResetPasswordForm() {
         <p className="mt-2 text-sm text-stone-500">Set a new password</p>
       </div>
 
-      {error && (
-        <p className="mt-10 text-center text-sm text-destructive">{error}</p>
-      )}
+      <FormError message={error} className="mt-10 text-center" />
 
       {ready && !error && (
         <form onSubmit={handleSubmit} className="mt-10 space-y-5">

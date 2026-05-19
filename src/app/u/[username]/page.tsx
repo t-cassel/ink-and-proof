@@ -223,17 +223,30 @@ export default async function AuthorArchivePage({ params }: Props) {
 
         {/* Proof index */}
         {isPaid && proofs.length === 0 && (
-          <p
-            style={{
-              fontStyle: "italic",
-              fontSize: 15,
-              color: token.muted2,
-              textAlign: "center",
-              padding: "24px 0",
-            }}
-          >
-            No proofs yet.
-          </p>
+          <div style={{ textAlign: "center", padding: "48px 0" }}>
+            <p
+              style={{
+                fontSize: 20,
+                fontWeight: 500,
+                letterSpacing: "-0.01em",
+                color: token.primary,
+                margin: "0 0 10px",
+              }}
+            >
+              Nothing here yet
+            </p>
+            <p
+              style={{
+                fontStyle: "italic",
+                fontSize: 15,
+                color: token.muted2,
+                lineHeight: 1.65,
+                margin: 0,
+              }}
+            >
+              Verified writing will appear in this archive once published.
+            </p>
+          </div>
         )}
 
         {isPaid && proofs.length > 0 && (

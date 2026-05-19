@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { signUp } from "./actions";
+import { FormError } from "@/components/ui/form-error";
 
 const REQUIREMENTS = [
   { key: "length", label: "At least 8 characters", test: (p: string) => p.length >= 8 },
@@ -130,7 +131,7 @@ export default function SignUpPage() {
           )}
         </div>
 
-        {error && <p className="text-sm text-destructive">{error}</p>}
+        <FormError message={error} />
 
         <Button type="submit" disabled={!canSubmit} className="mt-2 w-full">
           {loading ? "Creating account…" : "Create account"}

@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { signIn } from "./actions";
+import { FormError } from "@/components/ui/form-error";
 
 export default function SignInPage() {
   const [loading, setLoading] = useState(false);
@@ -71,7 +72,7 @@ export default function SignInPage() {
           </div>
         </div>
 
-        {error && <p className="text-sm text-destructive">{error}</p>}
+        <FormError message={error} />
 
         <Button type="submit" disabled={loading} className="mt-2 w-full">
           {loading ? "Signing in…" : "Sign in"}

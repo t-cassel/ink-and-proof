@@ -26,10 +26,12 @@ interface Props {
 export function DraftList({ drafts: initialDrafts }: Props) {
   const [pendingDeleteIds, setPendingDeleteIds] = useState<Set<string>>(new Set());
   const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const visibleDrafts = initialDrafts.filter((d) => !pendingDeleteIds.has(d.id));
 
   const handleDelete = async (draftId: string) => {
+    setDeleteError(null);
     setPendingDeleteIds((prev) => {
       const next = new Set(prev);
       next.add(draftId);
@@ -38,12 +40,12 @@ export function DraftList({ drafts: initialDrafts }: Props) {
     setConfirmId(null);
     const result = await deleteDraft(draftId);
     if (result.error) {
-      // Undo optimistic removal if the server action failed.
       setPendingDeleteIds((prev) => {
         const next = new Set(prev);
         next.delete(draftId);
         return next;
       });
+      setDeleteError("Couldn't delete the draft. Please try again.");
     }
   };
 
@@ -56,13 +58,23 @@ export function DraftList({ drafts: initialDrafts }: Props) {
 
   if (visibleDrafts.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center h-64 gap-3">
-        <p className="text-muted-foreground text-sm">No drafts yet.</p>
+      <div className="flex flex-col items-center justify-center h-64 gap-5 text-center">
+        <div className="flex flex-col gap-2">
+          <p
+            className="text-base font-medium"
+            style={{ fontFamily: "var(--font-lora), Georgia, serif" }}
+          >
+            No drafts yet
+          </p>
+          <p className="text-sm text-muted-foreground max-w-xs">
+            Your writing lives here. Start one and Ink &amp; Proof tracks every session automatically.
+          </p>
+        </div>
         <Link
           href="/drafts/new"
-          className="text-sm underline underline-offset-2 text-muted-foreground hover:text-foreground transition-colors"
+          className="inline-flex items-center rounded-md bg-foreground text-background px-4 py-2 text-sm font-medium hover:opacity-90 transition-opacity"
         >
-          Start your first draft →
+          Start your first Draft
         </Link>
       </div>
     );
@@ -70,6 +82,9 @@ export function DraftList({ drafts: initialDrafts }: Props) {
 
   return (
     <>
+      {deleteError && (
+        <p className="mb-4 text-sm text-destructive">{deleteError}</p>
+      )}
       <ul className="divide-y divide-border">
         {visibleDrafts.map((draft) => {
           const isFinalized = draft.status === "finalized";
