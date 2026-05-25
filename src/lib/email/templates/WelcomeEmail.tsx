@@ -72,7 +72,7 @@ export default function WelcomeEmail({
           </Text>
 
           <Hr style={s.rule} />
-          <Text style={s.signoff}>— The Ink & Proof Team</Text>
+          <Text style={s.signoff}>— The Ink &amp; Proof Team</Text>
         </Container>
       </Body>
     </Html>
