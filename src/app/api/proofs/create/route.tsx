@@ -5,8 +5,8 @@ import { countWords, isValidTiptapDoc } from "@/lib/content-utils";
 import { TIER_LABELS, TIER_DEFINITIONS } from "@/lib/proof/format";
 import { sendEmail } from "@/lib/email/resend";
 import ProofCreatedEmail from "@/lib/email/templates/ProofCreatedEmail";
+import { render } from "@react-email/render";
 import type { JSONContent } from "@tiptap/react";
-import React from "react";
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "https://inkandproof.com";
 
@@ -29,7 +29,6 @@ export async function POST(req: Request) {
     } = await supabase.auth.getUser();
     if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
 
-    // Quota check — must happen before parsing body to fail fast.
     const { data: profile } = await supabase
       .from("profiles")
       .select("plan, proofs_total")
@@ -56,7 +55,6 @@ export async function POST(req: Request) {
     const { draftId, aiDisclosure, largePasteContext } = body;
     if (!draftId) return Response.json({ error: "draftId required" }, { status: 400 });
 
-    // Fetch all required data in parallel.
     const [
       { data: draft },
       { data: sessionRows },
@@ -85,23 +83,14 @@ export async function POST(req: Request) {
     const sessions = (sessionRows ?? []) as SessionRow[];
 
     const sessionCount = sessions.length;
-    const totalDurationSeconds = sessions.reduce(
-      (sum, s) => sum + (s.duration_seconds ?? 0),
-      0
-    );
-    const totalEditsRemoved = sessions.reduce(
-      (sum, s) => sum + (s.edits_removed ?? 0),
-      0
-    );
+    const totalDurationSeconds = sessions.reduce((sum, s) => sum + (s.duration_seconds ?? 0), 0);
+    const totalEditsRemoved = sessions.reduce((sum, s) => sum + (s.edits_removed ?? 0), 0);
     const maxPastedLength = (pasteRows ?? []).reduce(
       (max, p) => Math.max(max, (p as { pasted_length: number }).pasted_length),
       0
     );
 
-    const wordCountFromSessions = sessions.reduce(
-      (max, s) => Math.max(max, s.word_count_end ?? 0),
-      0
-    );
+    const wordCountFromSessions = sessions.reduce((max, s) => Math.max(max, s.word_count_end ?? 0), 0);
     const wordCount =
       wordCountFromSessions > 0
         ? wordCountFromSessions
@@ -180,28 +169,13 @@ export async function POST(req: Request) {
     };
     console.log("[proofs/create] inserting proof payload:", JSON.stringify(proofInsertPayload, null, 2));
 
-    const { error: insertError } = await supabase.from("proofs").insert({
-      id,
-      public_id: publicId,
-      draft_id: draftId,
-      user_id: user.id,
-      created_at: now,
-      title: draft.title ?? "Untitled",
-      tier: dbTier,
-      session_count: sessionCount,
-      total_duration_seconds: totalDurationSeconds,
-      edit_density: editDensity,
-      methodology_version: "1.1",
-      ai_disclosure: aiDisclosureWithPaste,
-      signature,
-    });
+    const { error: insertError } = await supabase.from("proofs").insert(proofInsertPayload);
 
     if (insertError) {
       console.error("[proofs/create] insert error (full):", JSON.stringify(insertError, null, 2));
       return Response.json({ error: "Failed to save proof" }, { status: 500 });
     }
 
-    // Increment lifetime counter and finalize draft in parallel.
     await Promise.all([
       supabase.rpc("increment_proofs_total", { p_user_id: user.id }),
       supabase
@@ -215,16 +189,22 @@ export async function POST(req: Request) {
     if (user.email) {
       const tierLabel = TIER_LABELS[dbTier] ?? tier;
       const tierDefinition = TIER_DEFINITIONS[dbTier] ?? "";
-      void sendEmail({
-        to: user.email,
-        subject: `Your proof is ready — ${draft.title ?? "Untitled"}`,
-        react: React.createElement(ProofCreatedEmail, {
-          title: draft.title ?? "Untitled",
-          tierLabel,
-          tierDefinition,
-          proofUrl: `${SITE_URL}/p/${publicId}`,
-        }),
-      });
+      render(
+        <ProofCreatedEmail
+          title={draft.title ?? "Untitled"}
+          tierLabel={tierLabel}
+          tierDefinition={tierDefinition}
+          proofUrl={`${SITE_URL}/p/${publicId}`}
+        />
+      )
+        .then((html) =>
+          sendEmail({
+            to: user.email!,
+            subject: `Your proof is ready — ${draft.title ?? "Untitled"}`,
+            html,
+          })
+        )
+        .catch((err) => console.error("[proofs/create] Failed to send proof email:", err));
     }
 
     return Response.json({ publicId });
