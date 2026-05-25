@@ -1,7 +1,7 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sendEmail } from "@/lib/email/resend";
 import PasswordResetEmail from "@/lib/email/templates/PasswordResetEmail";
-import React from "react";
+import { render } from "@react-email/render";
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "https://inkandproof.com";
 
@@ -27,17 +27,18 @@ export async function POST(req: Request) {
   });
 
   if (error || !data?.properties?.action_link) {
-    // Log but return 200 — don't reveal whether the email exists.
     if (error) console.warn("[forgot-password] generateLink:", error.message);
     return Response.json({ ok: true });
   }
 
+  const html = await render(
+    <PasswordResetEmail resetUrl={data.properties.action_link} />
+  );
+
   await sendEmail({
     to: email,
     subject: "Reset your Ink & Proof password",
-    react: React.createElement(PasswordResetEmail, {
-      resetUrl: data.properties.action_link,
-    }),
+    html,
   });
 
   return Response.json({ ok: true });
