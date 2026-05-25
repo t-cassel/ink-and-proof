@@ -33,15 +33,13 @@ export async function GET(request: Request) {
         const html = await render(
           <WelcomeEmail name={displayName} siteUrl={SITE_URL} />
         );
-        sendEmail({
+        await sendEmail({
           to: session.user.email,
           subject: "Welcome to Ink & Proof",
           html,
-        }).catch((err) => {
-          console.error("[auth/callback] Failed to send welcome email:", err);
         });
       } catch (err) {
-        console.error("[auth/callback] Failed to render welcome email:", err);
+        console.error("[auth/callback] Failed to send welcome email:", err);
       }
     } else if (session?.user?.email) {
       console.log(
