@@ -2,6 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import { NextResponse } from "next/server";
 import { sendEmail } from "@/lib/email/resend";
 import WelcomeEmail from "@/lib/email/templates/WelcomeEmail";
+import { render } from "@react-email/render";
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "https://inkandproof.com";
 
@@ -28,13 +29,20 @@ export async function GET(request: Request) {
         (session.user.user_metadata?.name as string | undefined) ||
         undefined;
 
-      sendEmail({
-        to: session.user.email,
-        subject: "Welcome to Ink & Proof",
-        react: <WelcomeEmail name={displayName} siteUrl={SITE_URL} />,
-      }).catch((err) => {
-        console.error("[auth/callback] Failed to send welcome email:", err);
-      });
+      try {
+        const html = await render(
+          <WelcomeEmail name={displayName} siteUrl={SITE_URL} />
+        );
+        sendEmail({
+          to: session.user.email,
+          subject: "Welcome to Ink & Proof",
+          html,
+        }).catch((err) => {
+          console.error("[auth/callback] Failed to send welcome email:", err);
+        });
+      } catch (err) {
+        console.error("[auth/callback] Failed to render welcome email:", err);
+      }
     } else if (session?.user?.email) {
       console.log(
         "[auth/callback] Skipped welcome email — confirmedAt:",
