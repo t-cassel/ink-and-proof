@@ -20,7 +20,7 @@ interface PublishDialogProps {
   onFlushSession?: () => Promise<void>;
   onResumeSession?: () => Promise<void>;
   userPlan: string;
-  proofsThisMonth: number;
+  proofsTotal: number;
 }
 
 function renderFailReason(reason: FailReason, result: TierResult): string {
@@ -37,8 +37,8 @@ function renderFailReason(reason: FailReason, result: TierResult): string {
   }
 }
 
-export function PublishDialog({ draftId, onFlushSession, onResumeSession, userPlan, proofsThisMonth }: PublishDialogProps) {
-  const quotaExceeded = userPlan === "free" && proofsThisMonth >= 3;
+export function PublishDialog({ draftId, onFlushSession, onResumeSession, userPlan, proofsTotal }: PublishDialogProps) {
+  const quotaExceeded = userPlan === "free" && proofsTotal >= 3;
   const [open, setOpen] = useState(false);
   // Tracks whether a proof was successfully generated so we know not to resume
   // the session when the dialog closes (the draft is finalized, not just paused).
@@ -251,7 +251,7 @@ export function PublishDialog({ draftId, onFlushSession, onResumeSession, userPl
               {quotaExceeded && (
                 <div className="space-y-4">
                   <p className="text-sm text-muted-foreground leading-relaxed">
-                    You&rsquo;ve used all 3 free proofs this month. Upgrade to Pro for unlimited proofs.
+                    You&rsquo;ve used your 3 free proofs. Upgrade to Pro for unlimited proofs.
                   </p>
                   <a
                     href="/pricing"

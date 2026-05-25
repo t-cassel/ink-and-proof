@@ -24,7 +24,7 @@ export default async function DraftPage({ params }: Props) {
       .single(),
     supabase
       .from("profiles")
-      .select("plan, proofs_this_month")
+      .select("plan, proofs_total")
       .eq("id", user.id)
       .single(),
   ]);
@@ -61,7 +61,7 @@ export default async function DraftPage({ params }: Props) {
       sessionStartedAt={session?.started_at ?? new Date().toISOString()}
       draftUpdatedAt={draft.updated_at ?? new Date().toISOString()}
       userPlan={(profile as { plan: string } | null)?.plan ?? "free"}
-      proofsThisMonth={(profile as { proofs_this_month: number } | null)?.proofs_this_month ?? 0}
+      proofsTotal={(profile as { proofs_total: number } | null)?.proofs_total ?? 0}
     />
   );
 }

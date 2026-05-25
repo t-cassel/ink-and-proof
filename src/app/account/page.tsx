@@ -19,7 +19,7 @@ export default async function AccountPage({
 
   const { data: profile } = await supabase
     .from("profiles")
-    .select("plan, stripe_customer_id, display_name, username, bio, substack_url")
+    .select("plan, stripe_customer_id, display_name, username, bio, substack_url, proofs_total")
     .eq("id", user.id)
     .single();
 
@@ -30,6 +30,7 @@ export default async function AccountPage({
     username: string | null;
     bio: string | null;
     substack_url: string | null;
+    proofs_total: number | null;
   } | null;
 
   const p = profile as ProfileRow;
@@ -108,6 +109,18 @@ export default async function AccountPage({
               )}
             </div>
           </div>
+
+          {/* Free proofs used — free plan only */}
+          {plan === "free" && (
+            <div className="border-b border-border pb-6">
+              <p className="text-xs text-muted-foreground uppercase tracking-wide mb-1">
+                Free proofs used
+              </p>
+              <p className="text-sm">
+                {p?.proofs_total ?? 0} / 3
+              </p>
+            </div>
+          )}
 
           {/* Billing — paid only */}
           {plan === "paid" && (

@@ -45,7 +45,13 @@
       "Bash(python3 -c \"import sys,json; d=json.load\\(sys.stdin\\); print\\(d.get\\('token',''\\)[:8]+'...'\\)\")",
       "Bash(env)",
       "Bash(git diff *)",
-      "Bash(git commit *)"
+      "Bash(git commit *)",
+      "Bash(xargs ls -la)",
+      "Bash(git -C /Users/trist/Documents/ink-and-proof-folder/ink-and-proof status)",
+      "Bash(git -C /Users/trist/Documents/ink-and-proof-folder/ink-and-proof log --oneline -5)",
+      "Bash(git *)",
+      "mcp__claude_ai_Supabase__list_projects",
+      "mcp__claude_ai_Supabase__apply_migration"
     ]
   }
 }

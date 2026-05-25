@@ -2,7 +2,13 @@ import { createClient } from "@/lib/supabase/server";
 import { computeTier } from "@/lib/proof/computeTier";
 import { signProof, type CanonicalProof } from "@/lib/proof/sign";
 import { countWords, isValidTiptapDoc } from "@/lib/content-utils";
+import { TIER_LABELS, TIER_DEFINITIONS } from "@/lib/proof/format";
+import { sendEmail } from "@/lib/email/resend";
+import ProofCreatedEmail from "@/lib/email/templates/ProofCreatedEmail";
 import type { JSONContent } from "@tiptap/react";
+import React from "react";
+
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "https://inkandproof.com";
 
 interface CreateProofPayload {
   draftId: string;
@@ -26,16 +32,16 @@ export async function POST(req: Request) {
     // Quota check — must happen before parsing body to fail fast.
     const { data: profile } = await supabase
       .from("profiles")
-      .select("plan, proofs_this_month")
+      .select("plan, proofs_total")
       .eq("id", user.id)
       .single();
 
     if (
-      (profile as { plan: string; proofs_this_month: number } | null)?.plan === "free" &&
-      ((profile as { plan: string; proofs_this_month: number } | null)?.proofs_this_month ?? 0) >= 3
+      (profile as { plan: string; proofs_total: number } | null)?.plan === "free" &&
+      ((profile as { plan: string; proofs_total: number } | null)?.proofs_total ?? 0) >= 3
     ) {
       return Response.json(
-        { error: "Monthly proof limit reached. Upgrade to Pro for unlimited proofs." },
+        { error: "You've used your 3 free proofs. Upgrade to Pro for unlimited proofs." },
         { status: 403 }
       );
     }
@@ -195,15 +201,31 @@ export async function POST(req: Request) {
       return Response.json({ error: "Failed to save proof" }, { status: 500 });
     }
 
-    // Increment monthly counter and finalize draft in parallel.
+    // Increment lifetime counter and finalize draft in parallel.
     await Promise.all([
-      supabase.rpc("increment_proofs_this_month", { p_user_id: user.id }),
+      supabase.rpc("increment_proofs_total", { p_user_id: user.id }),
       supabase
         .from("drafts")
         .update({ status: "finalized" })
         .eq("id", draftId)
         .eq("user_id", user.id),
     ]);
+
+    // Send proof created email (non-blocking).
+    if (user.email) {
+      const tierLabel = TIER_LABELS[dbTier] ?? tier;
+      const tierDefinition = TIER_DEFINITIONS[dbTier] ?? "";
+      void sendEmail({
+        to: user.email,
+        subject: `Your proof is ready — ${draft.title ?? "Untitled"}`,
+        react: React.createElement(ProofCreatedEmail, {
+          title: draft.title ?? "Untitled",
+          tierLabel,
+          tierDefinition,
+          proofUrl: `${SITE_URL}/p/${publicId}`,
+        }),
+      });
+    }
 
     return Response.json({ publicId });
   } catch (error) {

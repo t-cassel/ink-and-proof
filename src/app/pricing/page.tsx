@@ -21,7 +21,7 @@ export default async function PricingPage() {
   }
 
   const freeFeatures = [
-    "3 proofs per month",
+    "3 lifetime proofs",
     "All proof tiers",
     "Public proof certificates",
     "Cryptographic verification",

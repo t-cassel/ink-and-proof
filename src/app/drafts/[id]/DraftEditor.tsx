@@ -51,7 +51,7 @@ interface DraftEditorProps {
   sessionStartedAt: string;
   draftUpdatedAt: string;
   userPlan: string;
-  proofsThisMonth: number;
+  proofsTotal: number;
 }
 
 export function DraftEditor({
@@ -62,7 +62,7 @@ export function DraftEditor({
   sessionStartedAt,
   draftUpdatedAt,
   userPlan,
-  proofsThisMonth,
+  proofsTotal,
 }: DraftEditorProps) {
   const supabase = useMemo(() => createClient(), []);
   const router = useRouter();
@@ -545,7 +545,7 @@ export function DraftEditor({
             onFlushSession={flushSession}
             onResumeSession={resumeSession}
             userPlan={userPlan}
-            proofsThisMonth={proofsThisMonth}
+            proofsTotal={proofsTotal}
           />
         </div>
       </header>

@@ -4,7 +4,6 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { createClient } from "@/lib/supabase/client";
 import { FormError } from "@/components/ui/form-error";
 
 export default function ForgotPasswordPage() {
@@ -17,22 +16,19 @@ export default function ForgotPasswordPage() {
     const email = (
       e.currentTarget.elements.namedItem("email") as HTMLInputElement
     ).value;
-    const supabase = createClient();
 
     setLoading(true);
     setError("");
-    const { error } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: "https://inkandproof.com/auth/reset-password",
-    });
-    if (error) {
-      const lower = error.message.toLowerCase();
-      setError(
-        lower.includes("rate limit") || lower.includes("too many")
-          ? "Too many requests. Please wait a few minutes and try again."
-          : "Couldn't send the reset link. Please try again."
-      );
-    } else {
+    try {
+      const res = await fetch("/api/auth/forgot-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }),
+      });
+      if (!res.ok) throw new Error("request failed");
       setSubmitted(true);
+    } catch {
+      setError("Couldn't send the reset link. Please try again.");
     }
     setLoading(false);
   }
