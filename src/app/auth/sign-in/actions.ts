@@ -24,5 +24,5 @@ export async function signIn(
   const supabase = createClient();
   const { error } = await supabase.auth.signInWithPassword({ email, password });
   if (error) return { error: friendlySignInError(error.message) };
-  redirect("/dashboard");
+  redirect("/drafts");
 }
