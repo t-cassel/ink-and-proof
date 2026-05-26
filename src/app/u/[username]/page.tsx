@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { createClient } from "@supabase/supabase-js";
 import { formatDate, TIER_LABELS } from "@/lib/proof/format";
+import { AppHeader } from "@/components/AppHeader";
 
 export const revalidate = 60;
 export async function generateStaticParams() {
@@ -96,15 +97,17 @@ export default async function AuthorArchivePage({ params }: Props) {
   }
 
   return (
-    <div
-      style={{
-        minHeight: "100vh",
-        backgroundColor: token.bg,
-        fontFamily: font,
-        color: token.primary,
-        padding: "48px 16px 80px",
-      }}
-    >
+    <>
+      <AppHeader />
+      <div
+        style={{
+          minHeight: "100vh",
+          backgroundColor: token.bg,
+          fontFamily: font,
+          color: token.primary,
+          padding: "48px 16px 80px",
+        }}
+      >
       <div style={{ maxWidth: 640, margin: "0 auto" }}>
         {/* Site nav */}
         <div
@@ -367,5 +370,6 @@ export default async function AuthorArchivePage({ params }: Props) {
         }
       `}</style>
     </div>
+    </>
   );
 }

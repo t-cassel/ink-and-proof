@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { TableOfContents } from "./TableOfContents";
 import styles from "./how-it-works.module.css";
+import { AppHeader } from "@/components/AppHeader";
 
 export const metadata: Metadata = {
   title: "How It Works — Ink & Proof",
@@ -87,7 +88,9 @@ const observations = [
 
 export default function HowItWorksPage() {
   return (
-    <div style={{ minHeight: "100vh", backgroundColor: tk.bg, color: tk.primary }}>
+    <>
+      <AppHeader />
+      <div style={{ minHeight: "100vh", backgroundColor: tk.bg, color: tk.primary }}>
       {/* Header strip */}
       <header style={{ borderBottom: `0.5px solid ${tk.hairline}` }}>
         <div
@@ -547,5 +550,6 @@ export default function HowItWorksPage() {
         </div>
       </footer>
     </div>
+    </>
   );
 }
