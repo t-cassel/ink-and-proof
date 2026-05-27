@@ -26,13 +26,15 @@ export async function POST(req: Request) {
     },
   });
 
-  if (error || !data?.properties?.action_link) {
+  if (error || !data?.properties?.hashed_token) {
     if (error) console.warn("[forgot-password] generateLink:", error.message);
     return Response.json({ ok: true });
   }
 
+  const resetUrl = `${SITE_URL}/auth/reset-password?token_hash=${data.properties.hashed_token}&type=recovery`;
+
   const html = await render(
-    <PasswordResetEmail resetUrl={data.properties.action_link} />
+    <PasswordResetEmail resetUrl={resetUrl} />
   );
 
   await sendEmail({
