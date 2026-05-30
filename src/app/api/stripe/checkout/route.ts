@@ -1,8 +1,31 @@
 import { createClient } from "@/lib/supabase/server";
 import { getStripe } from "@/lib/stripe";
 
-export async function POST() {
+/**
+ * Resolve the base URL for Stripe redirect URLs.
+ * Prefer NEXT_PUBLIC_SITE_URL when it's a valid absolute http(s) URL,
+ * otherwise fall back to the origin the request actually came from. This
+ * covers apex/www variants and a missing/misconfigured env var so checkout
+ * never breaks on an invalid success_url.
+ */
+function resolveBaseUrl(req: Request): string {
+  const fromEnv = process.env.NEXT_PUBLIC_SITE_URL?.trim();
+  if (fromEnv && /^https?:\/\//i.test(fromEnv)) {
+    return fromEnv.replace(/\/+$/, "");
+  }
+  const origin = req.headers.get("origin");
+  if (origin) return origin.replace(/\/+$/, "");
+  const host = req.headers.get("host");
+  if (host) {
+    const proto = req.headers.get("x-forwarded-proto") ?? "https";
+    return `${proto}://${host}`;
+  }
+  throw new Error("Unable to resolve base URL for checkout redirect");
+}
+
+export async function POST(req: Request) {
   try {
+    const baseUrl = resolveBaseUrl(req);
     const supabase = createClient();
     const {
       data: { user },
@@ -41,8 +64,8 @@ export async function POST() {
       mode: "subscription",
       payment_method_types: ["card"],
       line_items: [{ price: process.env.STRIPE_PRICE_ID!, quantity: 1 }],
-      success_url: `${process.env.NEXT_PUBLIC_SITE_URL}/account?session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${process.env.NEXT_PUBLIC_SITE_URL}/pricing`,
+      success_url: `${baseUrl}/account?session_id={CHECKOUT_SESSION_ID}`,
+      cancel_url: `${baseUrl}/pricing`,
     });
 
     return Response.json({ url: session.url });
