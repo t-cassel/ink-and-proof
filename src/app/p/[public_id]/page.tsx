@@ -605,6 +605,9 @@ export default async function ProofReceiptPage({ params }: Props) {
             <a href={`/verify/${proof.public_id}`} className={styles.footerLink}>
               Verify signature
             </a>
+            <a href="/contact" className={styles.footerLink}>
+              Contact
+            </a>
           </div>
           <div
             style={{

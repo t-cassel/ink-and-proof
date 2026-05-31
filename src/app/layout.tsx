@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Lora } from "next/font/google";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { Footer } from "@/components/Footer";
 import "./globals.css";
 
 const lora = Lora({
@@ -40,6 +41,7 @@ export default function RootLayout({
     <html lang="en" className={lora.variable}>
       <body>
         <TooltipProvider>{children}</TooltipProvider>
+        <Footer />
       </body>
     </html>
   );

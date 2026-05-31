@@ -480,6 +480,7 @@ export default function Home() {
             {[
               { label: "How it works", href: "/how-it-works" },
               { label: "Pricing", href: "/pricing" },
+              { label: "Contact", href: "/contact" },
               { label: "Sign in", href: "/auth/sign-in" },
             ].map((link) => (
               <Link
