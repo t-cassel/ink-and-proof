@@ -140,7 +140,9 @@ function StartCTA({ large = false }: { large?: boolean }) {
 export default function Home() {
   return (
     <>
-      <style>{`
+      <style
+        dangerouslySetInnerHTML={{
+          __html: `
         summary { list-style: none; }
         summary::-webkit-details-marker { display: none; }
         .faq-icon::before { content: '+'; font-size: 17px; font-weight: 300; }
@@ -149,7 +151,9 @@ export default function Home() {
         .cta-btn:hover { opacity: 0.75; }
         .nav-link { transition: opacity 0.15s ease; }
         .nav-link:hover { opacity: 0.6; }
-      `}</style>
+      `,
+        }}
+      />
 
       <div
         style={{

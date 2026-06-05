@@ -6,7 +6,9 @@ import StarterKit from "@tiptap/starter-kit";
 import Typography from "@tiptap/extension-typography";
 import Placeholder from "@tiptap/extension-placeholder";
 import CharacterCount from "@tiptap/extension-character-count";
+import Underline from "@tiptap/extension-underline";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { EditorContextMenu } from "./EditorContextMenu";
 
 interface EditorProps {
   initialContent?: JSONContent | null;
@@ -72,6 +74,7 @@ export function Editor({
       Typography,
       Placeholder.configure({ placeholder }),
       CharacterCount,
+      Underline,
     ],
     [placeholder]
   );
@@ -113,6 +116,22 @@ export function Editor({
 
   if (flushSaveRef) flushSaveRef.current = flushSave;
 
+  const [menu, setMenu] = useState<{ open: boolean; x: number; y: number }>({
+    open: false,
+    x: 0,
+    y: 0,
+  });
+
+  const handleContextMenu = useCallback(
+    (e: React.MouseEvent) => {
+      if (!editor) return;
+      if (editor.state.selection.empty) return;
+      e.preventDefault();
+      setMenu({ open: true, x: e.clientX, y: e.clientY });
+    },
+    [editor]
+  );
+
   const wordCount = editor?.storage.characterCount.words() ?? 0;
   const formatTime = (s: number) =>
     `${Math.floor(s / 60)}:${(s % 60).toString().padStart(2, "0")}`;
@@ -122,11 +141,21 @@ export function Editor({
       <div
         className="flex-1 overflow-y-auto px-6 py-12 cursor-text"
         onClick={() => editor?.commands.focus()}
+        onContextMenu={handleContextMenu}
       >
         <div className="mx-auto w-full" style={{ maxWidth: 680 }}>
           <EditorContent editor={editor} className="min-h-[60vh]" />
         </div>
       </div>
+      {editor && (
+        <EditorContextMenu
+          editor={editor}
+          open={menu.open}
+          x={menu.x}
+          y={menu.y}
+          onClose={() => setMenu((m) => ({ ...m, open: false }))}
+        />
+      )}
 
       <div
         className="shrink-0 border-t border-border px-6 py-2 flex items-center justify-between"
