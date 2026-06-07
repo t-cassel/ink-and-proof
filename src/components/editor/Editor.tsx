@@ -131,7 +131,7 @@ export function Editor({
         if (text.length > 0) onPasteRef.current?.(text.length);
         return false;
       },
-      handleDrop(_view: unknown, event: Event, _slice: unknown, _moved: boolean) {
+      handleDrop(_view: unknown, event: Event) {
         const dragEvent = event as DragEvent;
         const files = dragEvent.dataTransfer?.files;
         if (!files || files.length === 0) return false;

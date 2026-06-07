@@ -69,6 +69,7 @@ function FigureNodeView({ node, editor }: NodeViewProps) {
         ) : !src ? (
           <div className="figure-placeholder" />
         ) : (
+          {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={src} alt={alt || ""} className="figure-img" />
         )}
       </div>
