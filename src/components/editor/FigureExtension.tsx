@@ -61,6 +61,11 @@ function FigureNodeView({ node, editor }: NodeViewProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [path]);
 
+  // next/image can't be used here — src is a dynamic signed URL resolved at
+  // runtime inside a TipTap NodeView; static dimensions are unavailable.
+  // eslint-disable-next-line @next/next/no-img-element
+  const imgEl = src ? <img src={src} alt={alt || ""} className="figure-img" /> : null;
+
   return (
     <NodeViewWrapper as="figure" data-drag-handle className="figure-node">
       <div contentEditable={false} suppressContentEditableWarning>
@@ -69,8 +74,7 @@ function FigureNodeView({ node, editor }: NodeViewProps) {
         ) : !src ? (
           <div className="figure-placeholder" />
         ) : (
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={src} alt={alt || ""} className="figure-img" />
+          imgEl
         )}
       </div>
       <FigureCaption
