@@ -185,6 +185,66 @@
   font-style: italic;
 }
 
+/* ── Figure / image nodes ── */
+.ProseMirror figure.figure-node {
+  margin: 1.5rem 0;
+  text-align: center;
+}
+
+.ProseMirror figure.figure-node > div[contenteditable="false"] {
+  display: flex;
+  justify-content: center;
+}
+
+.ProseMirror figure.figure-node .figure-placeholder {
+  width: 100%;
+  max-width: 480px;
+  height: 160px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--muted);
+  opacity: 0.5;
+}
+
+.ProseMirror figure.figure-node .figure-unavailable {
+  width: 100%;
+  padding: 2rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+  font-style: italic;
+  text-align: center;
+}
+
+.ProseMirror figure.figure-node .figure-img {
+  max-width: 100%;
+  height: auto;
+  display: block;
+  border-radius: 4px;
+}
+
+.ProseMirror figure.figure-node .figure-caption {
+  margin-top: 0.5rem;
+  font-size: 0.875rem;
+  font-style: italic;
+  color: var(--muted-foreground);
+  text-align: center;
+  font-family: var(--font-lora), Georgia, serif;
+  outline: none;
+  position: relative;
+}
+
+.ProseMirror figure.figure-node .figure-caption-empty[data-placeholder]::before {
+  content: attr(data-placeholder);
+  color: var(--muted-foreground);
+  opacity: 0.5;
+  pointer-events: none;
+  float: left;
+  height: 0;
+  width: 100%;
+}
+
 /* Placeholder */
 .ProseMirror p.is-editor-empty:first-child::before {
   content: attr(data-placeholder);

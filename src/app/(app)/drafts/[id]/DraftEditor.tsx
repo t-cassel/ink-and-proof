@@ -476,6 +476,46 @@ export function DraftEditor({
     [supabase, draftId]
   );
 
+  const onImageUpload = useCallback(
+    async (file: File): Promise<{ path: string } | { error: string }> => {
+      const allowed = ["image/png", "image/jpeg", "image/webp", "image/gif", "image/avif"];
+      if (!allowed.includes(file.type)) {
+        return { error: "Unsupported file type. Use PNG, JPEG, WebP, GIF, or AVIF." };
+      }
+      if (file.size > 10 * 1024 * 1024) {
+        return { error: "Image must be smaller than 10 MB." };
+      }
+      const uid = userIdRef.current;
+      if (!uid) return { error: "Not authenticated." };
+
+      const extMap: Record<string, string> = {
+        "image/png": "png",
+        "image/jpeg": "jpg",
+        "image/webp": "webp",
+        "image/gif": "gif",
+        "image/avif": "avif",
+      };
+      const storagePath = `${uid}/${draftIdRef.current}/${crypto.randomUUID()}.${extMap[file.type]}`;
+      const { error } = await supabase.storage
+        .from("draft-images")
+        .upload(storagePath, file, { contentType: file.type });
+      if (error) return { error: error.message };
+      return { path: storagePath };
+    },
+    [supabase] // supabase is stable; userIdRef and draftIdRef are stable refs
+  );
+
+  const onResolveImageSrc = useCallback(
+    async (path: string): Promise<string | null> => {
+      const { data, error } = await supabase.storage
+        .from("draft-images")
+        .createSignedUrl(path, 3600);
+      if (error || !data?.signedUrl) return null;
+      return data.signedUrl;
+    },
+    [supabase]
+  );
+
   const handlePaste = useCallback(
     (pastedLength: number) => {
       const uid = userIdRef.current;
@@ -561,6 +601,8 @@ export function DraftEditor({
           sessionStartedAt={currentSessionStartedAt}
           pasteCount={pasteCount}
           maxPasteLength={maxPasteLength}
+          onImageUpload={onImageUpload}
+          onResolveImageSrc={onResolveImageSrc}
         />
       </EditorErrorBoundary>
     </div>

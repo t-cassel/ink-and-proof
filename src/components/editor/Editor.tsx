@@ -9,6 +9,7 @@ import CharacterCount from "@tiptap/extension-character-count";
 import Underline from "@tiptap/extension-underline";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { EditorContextMenu } from "./EditorContextMenu";
+import { Figure } from "./FigureExtension";
 
 interface EditorProps {
   initialContent?: JSONContent | null;
@@ -30,6 +31,13 @@ interface EditorProps {
    *  computes (Date.now() - sessionStartedAt) on every tick so it always
    *  reflects true elapsed time rather than incrementing from zero. */
   sessionStartedAt?: string;
+  /**
+   * Validates, uploads a file to storage, and returns { path } or { error }.
+   * MUST NOT call onPaste — image uploads are not paste events.
+   */
+  onImageUpload?: (file: File) => Promise<{ path: string } | { error: string }>;
+  /** Resolves a stored path to a signed URL for display. */
+  onResolveImageSrc?: (path: string) => Promise<string | null>;
 }
 
 export function Editor({
@@ -43,6 +51,8 @@ export function Editor({
   saveLabel,
   placeholder = "Begin writing…",
   sessionStartedAt,
+  onImageUpload,
+  onResolveImageSrc,
 }: EditorProps) {
   // Timer: recomputed from sessionStartedAt on every tick — not a counter.
   const [sessionSeconds, setSessionSeconds] = useState(0);
@@ -59,14 +69,26 @@ export function Editor({
   const onContentChangeRef = useRef(onContentChange);
   const onSaveRef = useRef(onSave);
   const onPasteRef = useRef(onPaste);
+  const onImageUploadRef = useRef(onImageUpload);
+  const onResolveImageSrcRef = useRef(onResolveImageSrc);
   onContentChangeRef.current = onContentChange;
   onSaveRef.current = onSave;
   onPasteRef.current = onPaste;
+  onImageUploadRef.current = onImageUpload;
+  onResolveImageSrcRef.current = onResolveImageSrc;
 
   // Always holds the latest content from onUpdate — updated synchronously,
   // no debounce. flushSave reads this so it never needs to ask TipTap for
   // the current document at save time.
   const pendingContent = useRef<JSONContent | null>(initialContent ?? null);
+
+  // Stable ref to the current editor instance — lets handleImageInsert (defined
+  // after useEditor) be called from the memoized editorPropsConfig without
+  // adding editor to its deps and re-instantiating on every render.
+  const handleImageInsertRef = useRef<((file: File) => Promise<void>) | null>(null);
+
+  const [uploadStatus, setUploadStatus] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const extensions = useMemo(
     () => [
@@ -75,20 +97,56 @@ export function Editor({
       Placeholder.configure({ placeholder }),
       CharacterCount,
       Underline,
+      Figure,
     ],
     [placeholder]
   );
+
   const editorPropsConfig = useMemo(
     () => ({
       attributes: { class: "outline-none min-h-[60vh]" },
       handlePaste(_view: unknown, event: Event) {
-        const text = (event as ClipboardEvent).clipboardData?.getData("text/plain") ?? "";
-        console.log("[Editor] paste fired, text/plain length:", text.length, "raw text:", text.slice(0, 100));
+        const clipEvent = event as ClipboardEvent;
+
+        // If the clipboard contains image files, intercept them entirely.
+        // DO NOT call onPaste — image insertions are not paste events and
+        // must never increment the paste counter or write paste_events rows.
+        const items = clipEvent.clipboardData?.items;
+        if (items) {
+          const imageFiles = Array.from(items)
+            .filter((item) => item.kind === "file" && item.type.startsWith("image/"))
+            .map((item) => item.getAsFile())
+            .filter((f): f is File => f !== null);
+          if (imageFiles.length > 0) {
+            event.preventDefault();
+            for (const file of imageFiles) {
+              void handleImageInsertRef.current?.(file);
+            }
+            return true;
+          }
+        }
+
+        // No image files — existing text paste behavior unchanged.
+        const text = clipEvent.clipboardData?.getData("text/plain") ?? "";
         if (text.length > 0) onPasteRef.current?.(text.length);
         return false;
       },
+      handleDrop(_view: unknown, event: Event, _slice: unknown, _moved: boolean) {
+        const dragEvent = event as DragEvent;
+        const files = dragEvent.dataTransfer?.files;
+        if (!files || files.length === 0) return false;
+        const imageFiles = Array.from(files).filter((f) =>
+          f.type.startsWith("image/")
+        );
+        if (imageFiles.length === 0) return false;
+        event.preventDefault();
+        for (const file of imageFiles) {
+          void handleImageInsertRef.current?.(file);
+        }
+        return true;
+      },
     }),
-    // onPasteRef is a stable ref object — not a dep
+    // Both refs are stable objects — not deps.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     []
   );
@@ -105,6 +163,41 @@ export function Editor({
       onContentChangeRef.current?.(content, e.getText());
     },
   });
+
+  // Wire the image resolver into figure.storage so NodeViews can call it.
+  // Runs once when editor is created. onResolveImageSrcRef is always current
+  // so this effect does NOT need to re-run when the prop changes — keeping
+  // it out of the extensions useMemo deps is what prevents cursor-jump
+  // re-instantiation on every render.
+  useEffect(() => {
+    if (!editor || !editor.storage.figure) return;
+    editor.storage.figure.resolveSrc = (path: string) =>
+      onResolveImageSrcRef.current?.(path) ?? Promise.resolve(null);
+  }, [editor]);
+
+  // Validate → upload → insert figure. Uses onImageUploadRef and the current
+  // editor so it never captures stale closures.
+  const handleImageInsert = useCallback(
+    async (file: File) => {
+      setUploadStatus("Uploading image…");
+      const result = await onImageUploadRef.current?.(file);
+      if (!result) {
+        setUploadStatus(null);
+        return;
+      }
+      if ("error" in result) {
+        setUploadStatus(result.error);
+        setTimeout(() => setUploadStatus(null), 4000);
+        return;
+      }
+      editor?.commands.setFigure({ path: result.path });
+      setUploadStatus(null);
+    },
+    [editor]
+  );
+  // Keep the ref current so the memoized editorPropsConfig always calls the
+  // latest version (which holds the current editor instance).
+  handleImageInsertRef.current = handleImageInsert;
 
   // Reads pendingContent and immediately persists — no dirty check, no debounce.
   // Used by the parent to block navigation until the write completes.
@@ -145,6 +238,21 @@ export function Editor({
       >
         <div className="mx-auto w-full" style={{ maxWidth: 680 }}>
           <EditorContent editor={editor} className="min-h-[60vh]" />
+          {wordCount === 0 && (
+            <div
+              className="pointer-events-none select-none text-center"
+              style={{
+                marginTop: "1rem",
+                fontFamily: "var(--font-lora), Georgia, serif",
+                fontSize: "0.875rem",
+                fontStyle: "italic",
+                color: "var(--muted-foreground)",
+                opacity: 0.4,
+              }}
+            >
+              Drag in an image, or paste one. A caption can go just beneath it.
+            </div>
+          )}
         </div>
       </div>
       {editor && (
@@ -173,6 +281,42 @@ export function Editor({
               · {pasteCount}× paste{pasteCount !== 1 ? "s" : ""}{maxPasteLength >= 100 ? ` (${maxPasteLength} ch max)` : ""}
             </span>
           )}
+          {uploadStatus ? (
+            <span style={{ opacity: 0.5 }}>· {uploadStatus}</span>
+          ) : onImageUpload ? (
+            <>
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                style={{
+                  opacity: 0.35,
+                  cursor: "pointer",
+                  background: "none",
+                  border: "none",
+                  padding: 0,
+                  fontFamily: "inherit",
+                  fontSize: "inherit",
+                  letterSpacing: "inherit",
+                  color: "inherit",
+                }}
+                className="hover:opacity-60 transition-opacity"
+                aria-label="Insert image"
+              >
+                ＋ image
+              </button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
+                className="sr-only"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) void handleImageInsert(file);
+                  e.target.value = "";
+                }}
+              />
+            </>
+          ) : null}
         </span>
         <span className="hidden sm:inline">{saveLabel ?? "—"}</span>
         <span>{formatTime(sessionSeconds)}</span>
