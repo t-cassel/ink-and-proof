@@ -301,6 +301,7 @@ export function Editor({
                 }}
                 className="hover:opacity-60 transition-opacity"
                 aria-label="Insert image"
+                title="Click to insert an image, or drag and drop one anywhere in the editor"
               >
                 ＋ image
               </button>
