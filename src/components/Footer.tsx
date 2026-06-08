@@ -15,6 +15,7 @@ export function Footer() {
         {[
           { label: "Contact", href: "/contact" },
           { label: "How It Works", href: "/how-it-works" },
+          { label: "Changelog", href: "/changelog" },
         ].map((link) => (
           <Link
             key={link.href}
