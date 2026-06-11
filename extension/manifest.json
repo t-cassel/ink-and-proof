@@ -1,0 +1,41 @@
+{
+  "manifest_version": 3,
+  "name": "Ink & Proof — Google Docs Importer",
+  "version": "1.0.0",
+  "description": "Capture your Google Doc's granular revision history and import it into Ink & Proof for authorship verification.",
+
+  "permissions": ["storage", "tabs"],
+
+  "host_permissions": [
+    "https://docs.google.com/document/d/*",
+    "https://inkandproof.com/*"
+  ],
+
+  "background": {
+    "service_worker": "background.js"
+  },
+
+  "content_scripts": [
+    {
+      "matches": ["https://docs.google.com/document/d/*"],
+      "js": ["content-docs.js"],
+      "run_at": "document_end",
+      "world": "MAIN"
+    },
+    {
+      "matches": ["https://docs.google.com/document/d/*"],
+      "js": ["content-bridge.js"],
+      "run_at": "document_end"
+    },
+    {
+      "matches": ["https://inkandproof.com/import*"],
+      "js": ["content-import.js"],
+      "run_at": "document_end"
+    }
+  ],
+
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Ink & Proof Importer"
+  }
+}
