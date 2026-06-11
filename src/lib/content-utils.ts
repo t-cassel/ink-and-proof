@@ -46,3 +46,18 @@ export function isValidTiptapDoc(value: unknown): value is JSONContent {
     (value as JSONContent).type === "doc"
   );
 }
+
+// Convert plain text (e.g. a document scraped/reconstructed from a Google Docs
+// import) into a minimal valid TipTap document. Each line becomes a paragraph;
+// blank lines become empty paragraphs so the original spacing is preserved.
+export function textToTiptapDoc(text: string | null | undefined): JSONContent {
+  const normalized = (text ?? "").replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+  const lines = normalized.split("\n");
+  const content: JSONContent[] = lines.map((line) =>
+    line.length > 0
+      ? { type: "paragraph", content: [{ type: "text", text: line }] }
+      : { type: "paragraph" }
+  );
+  if (content.length === 0) content.push({ type: "paragraph" });
+  return { type: "doc", content };
+}

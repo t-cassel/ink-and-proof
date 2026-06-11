@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { textToTiptapDoc } from "@/lib/content-utils";
 
 export const maxDuration = 60;
 
@@ -19,6 +20,10 @@ interface ImportBody {
   mutations: MutationEvent[];
   scrapedTextHash: string;
   reconstructedTextHash: string;
+  scrapedText?: string;
+  reconstructedText?: string;
+  provenance?: string;
+  hasGranularHistory?: boolean;
   truncated?: boolean;
   originalMutationCount?: number;
 }
@@ -57,12 +62,22 @@ export async function POST(req: Request) {
     return Response.json({ error: "Missing required fields: scrapedTextHash, reconstructedTextHash" }, { status: 400 });
   }
 
+  // Build the draft body from the imported document text. Prefer the scraped
+  // (rendered) text, which is the most faithful to what the author saw; fall
+  // back to the text reconstructed from the changelog.
+  const documentText =
+    typeof body.scrapedText === "string" && body.scrapedText.trim().length > 0
+      ? body.scrapedText
+      : body.reconstructedText ?? "";
+  const content = textToTiptapDoc(documentText);
+
   // Create the draft record
   const { data: draft, error: draftErr } = await supabase
     .from("drafts")
     .insert({
       user_id: user.id,
       title: documentTitle,
+      content,
       status: "imported",
     })
     .select("id")
@@ -87,13 +102,18 @@ export async function POST(req: Request) {
       reconstructed_text_hash: reconstructedTextHash,
       scraped_text_hash: scrapedTextHash,
       reconciled: scrapedTextHash === reconstructedTextHash,
-      typing_features: body.truncated
-        ? {
-            truncated: true,
-            original_mutation_count: body.originalMutationCount ?? mutations.length,
-            stored_mutation_count: mutations.length,
-          }
-        : null,
+      typing_features: {
+        provenance: body.provenance ?? "granular",
+        has_granular_history: body.hasGranularHistory ?? true,
+        mutation_count: mutations.length,
+        ...(body.truncated
+          ? {
+              truncated: true,
+              original_mutation_count: body.originalMutationCount ?? mutations.length,
+              stored_mutation_count: mutations.length,
+            }
+          : {}),
+      },
     })
     .select("id")
     .single();

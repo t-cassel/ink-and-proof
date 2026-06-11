@@ -200,6 +200,8 @@
         documentTitle: getDocTitle(),
         provenance,
         hasGranularHistory: provenance === "granular",
+        scrapedText,
+        reconstructedText,
         mutations: mutations.slice(0, MAX_MUTATIONS),
         truncated: mutations.length > MAX_MUTATIONS,
         originalMutationCount: mutations.length,
