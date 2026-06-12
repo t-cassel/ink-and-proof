@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { textToTiptapDoc } from "@/lib/content-utils";
+import { synthesizeSessions } from "@/lib/import/synthesizeSessions";
 
 export const maxDuration = 60;
 
@@ -123,6 +124,42 @@ export async function POST(req: Request) {
     // Best-effort cleanup — don't leave an orphaned draft
     await supabase.from("drafts").delete().eq("id", draft.id).eq("user_id", user.id);
     return Response.json({ error: "Failed to record import provenance" }, { status: 500 });
+  }
+
+  // Translate the changelog into sessions + paste_events so the imported draft
+  // can be proofed exactly like a natively written one. Best-effort: a failure
+  // here must not fail the import (the draft + provenance already succeeded).
+  try {
+    const { sessions: synthSessions, pastes: synthPastes } = synthesizeSessions(mutations);
+
+    if (synthSessions.length > 0) {
+      const { data: sessionRows, error: sessErr } = await supabase
+        .from("sessions")
+        .insert(
+          synthSessions.map((s) => ({ ...s, draft_id: draft.id, user_id: user.id }))
+        )
+        .select("id");
+
+      if (sessErr) {
+        console.error("[import/google-docs] Session synthesis insert error:", sessErr);
+      } else if (sessionRows && synthPastes.length > 0) {
+        // PostgREST returns inserted rows in input order, so session_index lines
+        // up with sessionRows.
+        const pasteRows = synthPastes.map((p) => ({
+          draft_id: draft.id,
+          user_id: user.id,
+          session_id: sessionRows[p.session_index]?.id ?? null,
+          pasted_length: p.pasted_length,
+          created_at: p.created_at,
+        }));
+        const { error: pasteErr } = await supabase.from("paste_events").insert(pasteRows);
+        if (pasteErr) {
+          console.error("[import/google-docs] Paste events insert error:", pasteErr);
+        }
+      }
+    }
+  } catch (e) {
+    console.error("[import/google-docs] Session synthesis failed:", e);
   }
 
   return Response.json({

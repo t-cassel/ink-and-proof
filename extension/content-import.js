@@ -9,26 +9,37 @@
 (function () {
   "use strict";
 
+  // Version-stamped so a reload can be visually confirmed in the console.
+  console.log("[InkAndProof] content-import.js v1.0.3 loaded on", location.href);
+
   const STORAGE_KEY = "pendingImport";
   const API_ENDPOINT = "/api/import/google-docs";
 
   // ─── Entry point ──────────────────────────────────────────────────────────
 
   async function init() {
-    let payload;
+    console.log("[InkAndProof] import page script loaded");
+
+    let payload = null;
     try {
-      const result = await chrome.storage.session.get(STORAGE_KEY);
-      payload = result[STORAGE_KEY];
+      const resp = await chrome.runtime.sendMessage({ type: "GET_PENDING_IMPORT" });
+      payload = resp && resp.ok ? resp.payload : null;
     } catch (e) {
-      // chrome.storage not available — extension may be updating
-      console.debug("[InkAndProof] Could not read storage:", e);
+      // Background worker unreachable — extension may be reloading/updating.
+      console.debug("[InkAndProof] Could not reach extension for payload:", e);
       return;
     }
 
-    if (!payload) return;
+    if (!payload) {
+      console.log(
+        '[InkAndProof] No pending import payload. Open a Google Doc and click "Import to Ink & Proof".'
+      );
+      return;
+    }
 
-    // Keep the payload in storage until success so that a sign-in redirect
-    // and return to this page can resume the import automatically.
+    console.log("[InkAndProof] Pending import found:", payload.documentTitle);
+    // The payload stays in storage until the import succeeds, so a sign-in
+    // redirect and return to this page can resume the import automatically.
     showCard("loading", `Importing "${esc(payload.documentTitle)}"…`);
     doImport(payload);
   }
@@ -70,12 +81,20 @@
       return;
     }
 
-    // Success — clear the stored payload and show the result
+    // Success — clear the stored payload, confirm briefly, then land the user
+    // in their imported draft instead of stranding them on the static info page.
     try {
-      await chrome.storage.session.remove(STORAGE_KEY);
+      await chrome.runtime.sendMessage({ type: "CLEAR_PENDING_IMPORT" });
     } catch (_) {}
 
-    showCard("success", "Import complete.", data.draftId);
+    if (data.draftId) {
+      showCard("success", "Import complete — opening your draft…", data.draftId);
+      setTimeout(() => {
+        window.location.href = "/drafts/" + encodeURIComponent(data.draftId);
+      }, 1200);
+    } else {
+      showCard("success", "Import complete.", data.draftId);
+    }
   }
 
   // ─── UI ───────────────────────────────────────────────────────────────────
