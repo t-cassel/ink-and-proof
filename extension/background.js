@@ -40,6 +40,16 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 });
 
 async function handleOpenImport(payload) {
+  // If the content script supplied image source URLs, fetch their bytes here in
+  // the worker. Content scripts can't read cross-origin image responses, but a
+  // service worker can for hosts listed in host_permissions. Bytes travel as
+  // base64; anything over the byte budget is dropped (logged) so the rest of
+  // the import still completes.
+  if (Array.isArray(payload.imageUrls) && payload.imageUrls.length > 0) {
+    payload.images = await fetchImageBytes(payload.imageUrls);
+  }
+  delete payload.imageUrls;
+
   // Store payload in session storage; the import page's content script will
   // request it from this worker via a GET_PENDING_IMPORT message.
   // chrome.storage.session is cleared when the browser session ends (no disk
@@ -61,4 +71,58 @@ async function handleOpenImport(payload) {
   } else {
     await chrome.tabs.create({ url: IMPORT_URL });
   }
+}
+
+// Keep total embedded image bytes well under Vercel's ~4.5 MB request-body cap
+// (base64 inflates ~33%): a 2.5 MB source budget -> ~3.3 MB encoded, leaving
+// headroom for the text + changelog payload. The proper long-term fix is a
+// direct extension->Supabase Storage upload (signed URL) to remove this ceiling.
+const MAX_IMAGE_BYTES = 2_500_000;
+const MAX_TOTAL_IMAGE_BYTES = 2_500_000;
+
+async function fetchImageBytes(urls) {
+  const images = [];
+  let total = 0;
+  for (let ref = 0; ref < urls.length; ref++) {
+    const url = urls[ref];
+    if (!url) continue;
+    try {
+      const resp = await fetch(url, { credentials: "include" });
+      if (!resp.ok) {
+        console.warn("[InkAndProof] image HTTP " + resp.status, url);
+        continue;
+      }
+      const blob = await resp.blob();
+      const mime = blob.type || "image/png";
+      if (!/^image\//.test(mime)) {
+        console.warn("[InkAndProof] non-image response skipped:", mime, url);
+        continue;
+      }
+      if (blob.size > MAX_IMAGE_BYTES) {
+        console.warn("[InkAndProof] image too large, skipped:", blob.size, url);
+        continue;
+      }
+      if (total + blob.size > MAX_TOTAL_IMAGE_BYTES) {
+        console.warn("[InkAndProof] image byte budget reached; remaining images skipped.");
+        break;
+      }
+      total += blob.size;
+      images.push({ ref, mime, dataB64: await blobToBase64(blob) });
+    } catch (e) {
+      console.warn("[InkAndProof] image fetch error:", url, e.message);
+    }
+  }
+  console.debug("[InkAndProof] fetched " + images.length + " image(s), " + total + " bytes");
+  return images;
+}
+
+// Service workers have no FileReader; encode from an ArrayBuffer instead.
+async function blobToBase64(blob) {
+  const buf = new Uint8Array(await blob.arrayBuffer());
+  let binary = "";
+  const CHUNK = 0x8000;
+  for (let i = 0; i < buf.length; i += CHUNK) {
+    binary += String.fromCharCode.apply(null, buf.subarray(i, i + CHUNK));
+  }
+  return btoa(binary);
 }

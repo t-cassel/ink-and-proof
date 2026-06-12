@@ -1,13 +1,14 @@
 {
   "manifest_version": 3,
   "name": "Ink & Proof — Google Docs Importer",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "Capture your Google Doc's granular revision history and import it into Ink & Proof for authorship verification.",
 
   "permissions": ["storage", "tabs"],
 
   "host_permissions": [
-    "https://docs.google.com/document/d/*",
+    "https://docs.google.com/*",
+    "https://*.googleusercontent.com/*",
     "https://inkandproof.com/*",
     "https://www.inkandproof.com/*"
   ],

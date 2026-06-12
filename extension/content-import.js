@@ -10,7 +10,7 @@
   "use strict";
 
   // Version-stamped so a reload can be visually confirmed in the console.
-  console.log("[InkAndProof] content-import.js v1.0.3 loaded on", location.href);
+  console.log("[InkAndProof] content-import.js v1.0.4 loaded on", location.href);
 
   const STORAGE_KEY = "pendingImport";
   const API_ENDPOINT = "/api/import/google-docs";

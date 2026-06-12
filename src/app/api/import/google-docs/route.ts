@@ -1,6 +1,12 @@
+import { randomUUID } from "crypto";
 import { createClient } from "@/lib/supabase/server";
 import { textToTiptapDoc } from "@/lib/content-utils";
 import { synthesizeSessions } from "@/lib/import/synthesizeSessions";
+import {
+  blocksToTiptapDoc,
+  extForMime,
+  type ImportBlock,
+} from "@/lib/import/htmlDocToTiptap";
 
 export const maxDuration = 60;
 
@@ -27,6 +33,10 @@ interface ImportBody {
   hasGranularHistory?: boolean;
   truncated?: boolean;
   originalMutationCount?: number;
+  // Structured body parsed from the Google Docs HTML export (carries images +
+  // headings/lists). Optional — absent for legacy/fallback text-only imports.
+  blocks?: ImportBlock[];
+  images?: { ref: number; mime: string; dataB64: string }[];
 }
 
 export async function POST(req: Request) {
@@ -87,6 +97,50 @@ export async function POST(req: Request) {
   if (draftErr || !draft) {
     console.error("[import/google-docs] Draft insert error:", draftErr);
     return Response.json({ error: "Failed to create draft" }, { status: 500 });
+  }
+
+  // If the extension parsed the Google Docs HTML export into structured blocks,
+  // rebuild the draft body from them — this is what carries images (and real
+  // headings/lists) rather than the flat text fallback used above. Images are
+  // uploaded to the same private `draft-images` bucket the live editor uses,
+  // under {user_id}/{draft_id}/..., so RLS and signed-URL resolution work
+  // identically. Best-effort: any failure leaves the text draft intact.
+  if (Array.isArray(body.blocks) && body.blocks.length > 0) {
+    try {
+      const refToPath = new Map<number, string>();
+      const images = Array.isArray(body.images) ? body.images : [];
+
+      for (const img of images) {
+        if (!img || typeof img.dataB64 !== "string" || typeof img.ref !== "number") continue;
+        const mime = typeof img.mime === "string" ? img.mime : "image/png";
+        if (!mime.startsWith("image/")) continue;
+
+        const bytes = Buffer.from(img.dataB64, "base64");
+        if (bytes.length === 0 || bytes.length > 10 * 1024 * 1024) continue;
+
+        const storagePath = `${user.id}/${draft.id}/${randomUUID()}.${extForMime(mime)}`;
+        const { error: upErr } = await supabase.storage
+          .from("draft-images")
+          .upload(storagePath, bytes, { contentType: mime, upsert: false });
+        if (upErr) {
+          console.error("[import/google-docs] Image upload error:", upErr.message);
+          continue;
+        }
+        refToPath.set(img.ref, storagePath);
+      }
+
+      const richContent = blocksToTiptapDoc(body.blocks, refToPath);
+      const { error: updErr } = await supabase
+        .from("drafts")
+        .update({ content: richContent })
+        .eq("id", draft.id)
+        .eq("user_id", user.id);
+      if (updErr) {
+        console.error("[import/google-docs] Rich content update error:", updErr.message);
+      }
+    } catch (e) {
+      console.error("[import/google-docs] Block import failed:", e);
+    }
   }
 
   // Record import provenance
