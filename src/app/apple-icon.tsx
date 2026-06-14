@@ -20,25 +20,29 @@ export default async function AppleIcon() {
           flexDirection: "column",
           alignItems: "center",
           justifyContent: "center",
+          gap: 14,
           fontFamily: "Lora, Georgia, serif",
-          gap: 10,
         }}
       >
+        <svg width={74} height={82} viewBox="14 14 36 40">
+          <path
+            d="M18 18 L46 18 C46 30 40 44 32 52 C24 44 18 30 18 18 Z"
+            fill="#1A1A1A"
+          />
+          <line
+            x1="32"
+            y1="51"
+            x2="32"
+            y2="30"
+            stroke="#FAF8F3"
+            strokeWidth={2.6}
+            strokeLinecap="round"
+          />
+          <circle cx="32" cy="28" r="3.4" fill="#FAF8F3" />
+        </svg>
         <div
           style={{
-            fontSize: 72,
-            fontWeight: 500,
-            color: "#1A1A1A",
-            letterSpacing: "0.04em",
-            lineHeight: 1,
-            display: "flex",
-          }}
-        >
-          IP
-        </div>
-        <div
-          style={{
-            fontSize: 11,
+            fontSize: 13,
             fontWeight: 500,
             letterSpacing: "0.22em",
             textTransform: "uppercase",

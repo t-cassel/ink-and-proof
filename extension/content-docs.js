@@ -25,6 +25,10 @@
 (function () {
   "use strict";
 
+  // Load marker — if this line is absent from the Google Doc tab's console,
+  // the updated content script isn't running (reload the extension AND the doc).
+  console.log("[InkAndProof] content-docs.js v1.0.5 (isolated parse) loaded");
+
   const MAX_MUTATIONS = 50_000;
 
   // ---------------------------------------------------------------------------
@@ -193,26 +197,6 @@
       const reconstructedText = replayMutations(mutations);
       const reconstructedHash = await sha256(reconstructedText);
 
-      // Fetch the HTML export to recover document structure + inline images,
-      // which the plain-text scrape/replay cannot carry. Best-effort: on any
-      // failure the import proceeds text-only, exactly as before.
-      setLoading(btn, "Reading images...");
-      let blocks = null;
-      let imageUrls = null;
-      try {
-        const structure = await fetchDocStructure(docId, tab);
-        if (structure && Array.isArray(structure.blocks) && structure.blocks.length > 0) {
-          blocks = structure.blocks;
-          imageUrls = structure.imageUrls;
-          console.debug(
-            "[InkAndProof] export parsed:",
-            blocks.length, "blocks,", imageUrls.length, "image(s)"
-          );
-        }
-      } catch (e) {
-        console.warn("[InkAndProof] HTML export parse failed:", e.message);
-      }
-
       const payload = {
         googleDocId: docId,
         googleDocUrl: window.location.href,
@@ -227,10 +211,9 @@
         originalMutationCount: mutations.length,
         scrapedTextHash: scrapedHash,
         reconstructedTextHash: reconstructedHash,
-        // Structured body + image source URLs. The background worker replaces
-        // imageUrls with fetched image bytes before the payload reaches the
-        // import page (cross-origin image fetches need the worker's privileges).
-        ...(blocks ? { blocks, imageUrls } : {}),
+        // The ISOLATED-world bridge (content-bridge.js) enriches this payload with
+        // `blocks` + `imageUrls` parsed from the HTML export before relaying it.
+        // DOMParser is blocked by Google's Trusted Types policy in this MAIN world.
       };
 
       setLoading(btn, "Opening Ink & Proof...");
@@ -587,160 +570,6 @@
     return Array.from(new Uint8Array(buf))
       .map((b) => b.toString(16).padStart(2, "0"))
       .join("");
-  }
-
-  // ---------------------------------------------------------------------------
-  // HTML export -> structured blocks (carries images + headings/lists)
-  //
-  // The plain-text scrape and changelog replay cannot represent images: an
-  // inline image collapses to a single placeholder glyph (the stray asterisk).
-  // The HTML export renders inline <img> tags in document order alongside real
-  // heading/list/quote structure. We parse it here (a real DOM is available in
-  // the content script) into a small block vocabulary the server maps to TipTap.
-  // Image *bytes* are fetched later by the background worker, which — unlike a
-  // content script — can read cross-origin image responses.
-  // ---------------------------------------------------------------------------
-
-  async function fetchDocStructure(docId, tab) {
-    const base =
-      "https://docs.google.com/document/d/" + docId + "/export?format=html";
-    const urls = [];
-    if (tab) urls.push(base + "&tab=" + encodeURIComponent(tab));
-    urls.push(base); // retry without tab (single-tab docs may reject the param)
-
-    for (const url of urls) {
-      let resp;
-      try {
-        resp = await fetch(url, { credentials: "include" });
-      } catch (e) {
-        console.warn("[InkAndProof] export network error:", e.message);
-        continue;
-      }
-      if (!resp.ok) {
-        console.warn("[InkAndProof] export HTTP " + resp.status);
-        continue;
-      }
-      const parsed = parseExportHtml(await resp.text());
-      if (parsed && parsed.blocks.length > 0) return parsed;
-    }
-    return null;
-  }
-
-  function parseExportHtml(html) {
-    let doc;
-    try {
-      doc = new DOMParser().parseFromString(html, "text/html");
-    } catch (e) {
-      console.warn("[InkAndProof] export DOM parse error:", e.message);
-      return null;
-    }
-    const body = doc && doc.body;
-    if (!body) return null;
-    const root = body.querySelector(".doc-content") || body;
-    const blocks = [];
-    const imageUrls = [];
-    walkBlocks(root, blocks, imageUrls);
-    return { blocks, imageUrls };
-  }
-
-  function blockText(el) {
-    return (el.textContent || "").replace(/\u00a0/g, " ").trim();
-  }
-
-  function isTitleEl(el) {
-    const cls = (el.getAttribute && el.getAttribute("class")) || "";
-    return /\btitle\b|\bsubtitle\b/.test(cls);
-  }
-
-  function pushImage(imgEl, blocks, imageUrls) {
-    const src = imgEl.getAttribute("src") || "";
-    if (!src) return;
-    const ref = imageUrls.length;
-    imageUrls.push(src);
-    blocks.push({ kind: "image", imageRef: ref, alt: imgEl.getAttribute("alt") || "" });
-  }
-
-  function pushImagesInside(el, blocks, imageUrls) {
-    const imgs = el.querySelectorAll ? el.querySelectorAll("img") : [];
-    for (const img of imgs) pushImage(img, blocks, imageUrls);
-  }
-
-  // A paragraph can interleave text and inline images; walk it in order so an
-  // image lands between the correct runs of text.
-  function emitParagraph(el, blocks, imageUrls) {
-    let text = "";
-    let emitted = false;
-    const flushText = () => {
-      const t = text.replace(/\u00a0/g, " ").replace(/[ \t]+/g, " ").trim();
-      text = "";
-      if (t) {
-        blocks.push({ kind: "paragraph", text: t });
-        emitted = true;
-      }
-    };
-    const walk = (node) => {
-      for (const child of node.childNodes) {
-        if (child.nodeType === 3) {
-          text += child.nodeValue;
-        } else if (child.nodeType === 1) {
-          const tag = child.tagName.toLowerCase();
-          if (tag === "img") {
-            flushText();
-            pushImage(child, blocks, imageUrls);
-            emitted = true;
-          } else if (tag === "br") {
-            flushText(); // a hard break ends the current paragraph fragment
-          } else {
-            walk(child);
-          }
-        }
-      }
-    };
-    walk(el);
-    flushText();
-    // Preserve genuinely blank paragraphs so the original spacing survives.
-    if (!emitted) blocks.push({ kind: "paragraph", text: "" });
-  }
-
-  function walkBlocks(root, blocks, imageUrls) {
-    for (const el of root.children) {
-      const tag = el.tagName.toLowerCase();
-      if (tag === "style" || tag === "script" || tag === "head") continue;
-      if (isTitleEl(el)) continue; // the doc title is captured separately
-
-      if (tag === "p") {
-        emitParagraph(el, blocks, imageUrls);
-      } else if (/^h[1-6]$/.test(tag)) {
-        const n = parseInt(tag.slice(1), 10);
-        const level = n <= 2 ? 2 : 3;
-        const t = blockText(el);
-        if (t) blocks.push({ kind: "heading", level, text: t });
-        pushImagesInside(el, blocks, imageUrls);
-      } else if (tag === "blockquote") {
-        const t = blockText(el);
-        if (t) blocks.push({ kind: "blockquote", text: t });
-        pushImagesInside(el, blocks, imageUrls);
-      } else if (tag === "ul" || tag === "ol") {
-        const listType = tag === "ul" ? "bullet" : "ordered";
-        for (const li of el.querySelectorAll(":scope > li")) {
-          blocks.push({ kind: "listItem", listType, text: blockText(li) });
-          pushImagesInside(li, blocks, imageUrls);
-        }
-      } else if (tag === "img") {
-        pushImage(el, blocks, imageUrls);
-      } else if (tag === "table") {
-        for (const cell of el.querySelectorAll("td, th")) {
-          const t = blockText(cell);
-          if (t) blocks.push({ kind: "paragraph", text: t });
-          pushImagesInside(cell, blocks, imageUrls);
-        }
-      } else if (tag === "hr") {
-        // no editor equivalent — skip
-      } else {
-        // Unknown wrapper: recurse so nested content/images aren't lost.
-        walkBlocks(el, blocks, imageUrls);
-      }
-    }
   }
 
   // ---------------------------------------------------------------------------
