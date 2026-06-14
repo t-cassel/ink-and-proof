@@ -49,9 +49,24 @@ export default async function OGImage() {
           }}
         >
           {/* Ornament */}
-          <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 20 }}>
             <div style={{ width: 72, height: 1, backgroundColor: "#B4AC9A" }} />
-            <div style={{ fontSize: 14, color: "#8E867A", display: "flex" }}>◇</div>
+            <svg width={40} height={44} viewBox="14 14 36 40" style={{ display: "flex" }}>
+              <path
+                d="M18 18 L46 18 C46 30 40 44 32 52 C24 44 18 30 18 18 Z"
+                fill="#1A1A1A"
+              />
+              <line
+                x1="32"
+                y1="51"
+                x2="32"
+                y2="30"
+                stroke="#FAF8F3"
+                strokeWidth={2.6}
+                strokeLinecap="round"
+              />
+              <circle cx="32" cy="28" r="3.4" fill="#FAF8F3" />
+            </svg>
             <div style={{ width: 72, height: 1, backgroundColor: "#B4AC9A" }} />
           </div>
 

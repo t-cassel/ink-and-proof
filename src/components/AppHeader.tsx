@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { UserMenu } from "./UserMenu";
+import { Wordmark } from "./Wordmark";
 
 export async function AppHeader() {
   const supabase = createClient();
@@ -21,10 +22,9 @@ export async function AppHeader() {
       <div className="max-w-screen-lg mx-auto px-5 py-5 flex items-center justify-between">
         <Link
           href="/drafts"
-          className="text-lg font-medium text-stone-900 hover:text-stone-600 transition-colors"
-          style={{ fontFamily: "var(--font-lora), Georgia, serif" }}
+          className="text-stone-900 hover:text-stone-600 transition-colors"
         >
-          Ink &amp; Proof
+          <Wordmark fontSize={18} />
         </Link>
         <UserMenu
           username={profile?.username ?? null}
