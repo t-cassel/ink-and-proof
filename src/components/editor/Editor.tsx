@@ -7,9 +7,11 @@ import Typography from "@tiptap/extension-typography";
 import Placeholder from "@tiptap/extension-placeholder";
 import CharacterCount from "@tiptap/extension-character-count";
 import Underline from "@tiptap/extension-underline";
+import Link from "@tiptap/extension-link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { EditorContextMenu } from "./EditorContextMenu";
 import { Figure } from "./FigureExtension";
+import { LinkPopover } from "./LinkPopover";
 
 interface EditorProps {
   initialContent?: JSONContent | null;
@@ -87,6 +89,9 @@ export function Editor({
   // after useEditor) be called from the memoized editorPropsConfig without
   // adding editor to its deps and re-instantiating on every render.
   const handleImageInsertRef = useRef<((file: File) => Promise<void>) | null>(null);
+  // Stable ref to the openLinkPopover function — lets handleKeyDown in the
+  // memoized editorPropsConfig call the latest version without re-creating props.
+  const openLinkPopoverRef = useRef<(() => void) | null>(null);
 
   // ── Voice-to-text / dictation detection ───────────────────────────────
   //
@@ -109,6 +114,12 @@ export function Editor({
   const [uploadStatus, setUploadStatus] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  const [linkPopover, setLinkPopover] = useState<{
+    open: boolean;
+    initialUrl: string;
+    anchorRect: DOMRect | null;
+  } | null>(null);
+
   const extensions = useMemo(
     () => [
       StarterKit.configure({ heading: { levels: [2, 3] } }),
@@ -116,6 +127,12 @@ export function Editor({
       Placeholder.configure({ placeholder }),
       CharacterCount,
       Underline,
+      Link.configure({
+        openOnClick: false,
+        autolink: true,
+        linkOnPaste: false,
+        HTMLAttributes: { target: '_blank', rel: 'noopener noreferrer' },
+      }),
       Figure,
     ],
     [placeholder]
@@ -194,8 +211,17 @@ export function Editor({
         }
         return true;
       },
+      handleKeyDown(_view: unknown, event: Event) {
+        const e = event as KeyboardEvent;
+        if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key === 'k') {
+          e.preventDefault();
+          openLinkPopoverRef.current?.();
+          return true;
+        }
+        return false;
+      },
     }),
-    // lastContextMenuTimeRef is a stable ref — not a dep.
+    // lastContextMenuTimeRef and openLinkPopoverRef are stable refs — not deps.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     []
   );
@@ -247,6 +273,26 @@ export function Editor({
   // Keep the ref current so the memoized editorPropsConfig always calls the
   // latest version (which holds the current editor instance).
   handleImageInsertRef.current = handleImageInsert;
+
+  const openLinkPopover = useCallback(() => {
+    if (!editor) return;
+    const initialUrl = editor.getAttributes('link').href ?? '';
+    const range = window.getSelection()?.rangeCount ? window.getSelection()!.getRangeAt(0) : null;
+    const anchorRect = range ? range.getBoundingClientRect() : null;
+    setLinkPopover({ open: true, initialUrl, anchorRect });
+  }, [editor]);
+  openLinkPopoverRef.current = openLinkPopover;
+
+  const handleLinkConfirm = useCallback((url: string) => {
+    if (!editor) return;
+    editor.chain().focus().setLink({ href: url }).run();
+    setLinkPopover(null);
+  }, [editor]);
+
+  const handleLinkCancel = useCallback(() => {
+    editor?.commands.focus();
+    setLinkPopover(null);
+  }, [editor]);
 
   // Reads pendingContent and immediately persists — no dirty check, no debounce.
   // Used by the parent to block navigation until the write completes.
@@ -311,8 +357,16 @@ export function Editor({
           x={menu.x}
           y={menu.y}
           onClose={() => setMenu((m) => ({ ...m, open: false }))}
+          onLinkEdit={openLinkPopover}
         />
       )}
+      <LinkPopover
+        open={linkPopover?.open ?? false}
+        initialUrl={linkPopover?.initialUrl ?? ''}
+        anchorRect={linkPopover?.anchorRect ?? null}
+        onConfirm={handleLinkConfirm}
+        onCancel={handleLinkCancel}
+      />
 
       <div
         className="shrink-0 border-t border-border px-6 py-2 flex items-center justify-between"

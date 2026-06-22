@@ -10,13 +10,14 @@ interface Props {
   x: number;
   y: number;
   onClose: () => void;
+  onLinkEdit?: () => void;
 }
 
 type MenuEntry =
   | { type: 'divider' }
   | { type: 'item'; label: string; active: boolean; cmd: () => unknown };
 
-export function EditorContextMenu({ editor, open, x, y, onClose }: Props) {
+export function EditorContextMenu({ editor, open, x, y, onClose, onLinkEdit }: Props) {
   const [mounted, setMounted] = useState(false);
   const [pos, setPos] = useState({ x, y });
   const [visible, setVisible] = useState(false);
@@ -80,12 +81,16 @@ export function EditorContextMenu({ editor, open, x, y, onClose }: Props) {
 
   if (!mounted || !open) return null;
 
+  const isLink = editor.isActive('link');
+
   const entries: MenuEntry[] = [
     { type: 'item', label: 'Bold', active: editor.isActive('bold'), cmd: () => editor.chain().focus().toggleBold().run() },
     { type: 'item', label: 'Italic', active: editor.isActive('italic'), cmd: () => editor.chain().focus().toggleItalic().run() },
     { type: 'item', label: 'Underline', active: editor.isActive('underline'), cmd: () => editor.chain().focus().toggleUnderline().run() },
     { type: 'item', label: 'Strikethrough', active: editor.isActive('strike'), cmd: () => editor.chain().focus().toggleStrike().run() },
     { type: 'item', label: 'Code', active: editor.isActive('code'), cmd: () => editor.chain().focus().toggleCode().run() },
+    { type: 'item', label: isLink ? 'Edit Link' : 'Add Link', active: isLink, cmd: () => onLinkEdit?.() },
+    ...(isLink ? [{ type: 'item' as const, label: 'Remove Link', active: false, cmd: () => editor.chain().focus().unsetLink().run() }] : []),
     { type: 'divider' },
     { type: 'item', label: 'Heading 2', active: editor.isActive('heading', { level: 2 }), cmd: () => editor.chain().focus().toggleHeading({ level: 2 }).run() },
     { type: 'item', label: 'Heading 3', active: editor.isActive('heading', { level: 3 }), cmd: () => editor.chain().focus().toggleHeading({ level: 3 }).run() },

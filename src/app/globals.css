@@ -245,6 +245,18 @@
   width: 100%;
 }
 
+/* Links — dark ink, underline only, no blue */
+.ProseMirror a {
+  color: #1A1A1A;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: text;
+}
+
+.ProseMirror a:hover {
+  opacity: 0.65;
+}
+
 /* Placeholder */
 .ProseMirror p.is-editor-empty:first-child::before {
   content: attr(data-placeholder);
