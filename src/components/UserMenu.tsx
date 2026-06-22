@@ -46,7 +46,14 @@ export function UserMenu({ username, displayName, email }: Props) {
           className="absolute right-0 top-full mt-2 w-44 rounded-md border border-stone-200 bg-white py-1 z-50"
           style={{ fontFamily: "var(--font-lora), Georgia, serif" }}
         >
-          {username && (
+          <div className="px-4 py-3">
+            {displayName && (
+              <p className="text-sm font-medium text-stone-800 truncate">{displayName}</p>
+            )}
+            <p className="text-xs text-stone-400 truncate">{email}</p>
+          </div>
+          <div role="separator" className="my-1 border-t border-stone-200" />
+          {username ? (
             <Link
               href={`/@${username}`}
               role="menuitem"
@@ -54,6 +61,18 @@ export function UserMenu({ username, displayName, email }: Props) {
               className="block px-4 py-2 text-sm text-stone-800 hover:bg-stone-50 transition-colors"
             >
               My archive
+            </Link>
+          ) : (
+            <Link
+              href="/account"
+              role="menuitem"
+              onClick={() => setOpen(false)}
+              className="block px-4 py-2 text-sm text-stone-800 hover:bg-stone-50 transition-colors"
+            >
+              My archive
+              <span className="block text-xs text-stone-400 mt-0.5">
+                Set a username in Account to enable
+              </span>
             </Link>
           )}
           <Link

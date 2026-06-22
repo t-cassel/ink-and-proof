@@ -83,8 +83,8 @@ export default async function DraftsPage() {
   }));
 
   return (
-    <div className="min-h-screen flex flex-col">
-      <header className="border-b border-border px-8 py-5 flex items-center justify-between">
+    <main className="flex-1 max-w-3xl w-full mx-auto px-8 py-8">
+      <div className="flex items-center justify-between mb-6">
         <h1
           className="text-xl font-semibold tracking-tight"
           style={{ fontFamily: "var(--font-lora), Georgia, serif" }}
@@ -97,11 +97,8 @@ export default async function DraftsPage() {
         >
           New Draft
         </Link>
-      </header>
-
-      <main className="flex-1 max-w-3xl w-full mx-auto px-8 py-8">
-        <DraftList drafts={enriched} />
-      </main>
-    </div>
+      </div>
+      <DraftList drafts={enriched} />
+    </main>
   );
 }
