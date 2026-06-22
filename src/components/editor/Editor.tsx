@@ -33,7 +33,8 @@ interface EditorProps {
   sessionStartedAt?: string;
   /**
    * Validates, uploads a file to storage, and returns { path } or { error }.
-   * MUST NOT call onPaste — image uploads are not paste events.
+   * MUST NOT call onPaste — image uploads are not paste events and
+   * must never increment the paste counter or write paste_events rows.
    */
   onImageUpload?: (file: File) => Promise<{ path: string } | { error: string }>;
   /** Resolves a stored path to a signed URL for display. */
@@ -89,24 +90,21 @@ export function Editor({
 
   // ── Voice-to-text / dictation detection ───────────────────────────────
   //
-  // A real user paste (Cmd+V / Ctrl+V / right-click > Paste) is always
-  // preceded by a keydown event on the editor within a short window.
+  // A real keyboard paste (Cmd+V on Mac, Ctrl+V on Win/Linux) always arrives
+  // with event.metaKey or event.ctrlKey set to true on the ClipboardEvent.
+  //
   // macOS Dictation, iOS/Android voice input, and Windows Speech Recognition
-  // all inject text via the paste pathway but WITHOUT a preceding keyboard
-  // gesture — they arrive as synthetic clipboard events.
+  // all inject text through the paste pathway but as synthetic events with NO
+  // keyboard modifier — metaKey and ctrlKey are both false.
   //
-  // Strategy: record the timestamp of every keydown on the editor element.
-  // In handlePaste, if no keydown occurred within PASTE_KEYBOARD_WINDOW_MS,
-  // treat the paste as a non-keyboard (speech/dictation) insertion and skip
-  // counting it. 1 500 ms is generous for any real keyboard paste.
+  // Right-click > Paste (context menu) also arrives without modifiers, so we
+  // track a short window after contextmenu fires to allow those through too.
   //
-  // Secondary signal: insertFromSpeech on the input event (Chrome/Edge/Safari
-  // support this; Firefox doesn't but handles dictation differently). When
-  // detected, we set isSpeechInputRef for an extra safety window.
-  const lastKeydownTimeRef = useRef<number>(0);
-  const isSpeechInputRef = useRef(false);
-  const speechClearTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const PASTE_KEYBOARD_WINDOW_MS = 1500;
+  // This is the most reliable signal available: it is intrinsic to the paste
+  // event itself and does not depend on timing or preceding event sequences.
+  // It does not interact with the Fn/microphone key used to activate Dictation.
+  const lastContextMenuTimeRef = useRef<number>(0);
+  const CONTEXT_MENU_PASTE_WINDOW_MS = 3000; // generous: 3 s to right-click then select Paste
 
   const [uploadStatus, setUploadStatus] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -127,28 +125,11 @@ export function Editor({
     () => ({
       attributes: { class: "outline-none min-h-[60vh]" },
       handleDOMEvents: {
-        keydown: (_view: unknown, event: Event) => {
-          // Record the time of every keydown so handlePaste can verify a real
-          // keyboard gesture preceded the paste. Only track keys that can
-          // trigger paste (V with meta/ctrl) — but recording all keydowns is
-          // harmless and simpler than filtering here.
-          void event; // suppress unused-var lint
-          lastKeydownTimeRef.current = Date.now();
+        contextmenu: (_view: unknown, _event: Event) => {
+          // Record when the context menu was opened so that a subsequent
+          // right-click > Paste can be recognised as a deliberate user action.
+          lastContextMenuTimeRef.current = Date.now();
           return false; // do not prevent default
-        },
-        input: (_view: unknown, event: Event) => {
-          // insertFromSpeech is the spec-compliant signal for voice input.
-          // Chrome/Edge/Safari fire it; Firefox typically doesn't reach this
-          // path for dictation. Belt-and-suspenders alongside lastKeydownTime.
-          const inputEvent = event as InputEvent;
-          if (inputEvent.inputType === "insertFromSpeech") {
-            if (speechClearTimerRef.current) clearTimeout(speechClearTimerRef.current);
-            isSpeechInputRef.current = true;
-            speechClearTimerRef.current = setTimeout(() => {
-              isSpeechInputRef.current = false;
-            }, 16);
-          }
-          return false; // do not prevent default — let TipTap handle the insertion
         },
       },
       handlePaste(_view: unknown, event: Event) {
@@ -172,16 +153,19 @@ export function Editor({
           }
         }
 
-        // Voice/dictation guard — two independent signals, either is sufficient:
-        // 1. insertFromSpeech was detected on the immediately preceding input event.
-        // 2. No keydown occurred within the keyboard-paste window (1 500 ms).
-        //    A real Cmd+V is always preceded by a keydown; dictation never is.
-        const msSinceKeydown = Date.now() - lastKeydownTimeRef.current;
-        const isLikelySpeech =
-          isSpeechInputRef.current ||
-          msSinceKeydown > PASTE_KEYBOARD_WINDOW_MS;
+        // Classify paste source:
+        //
+        // Keyboard paste (Cmd+V / Ctrl+V): metaKey or ctrlKey is true → count it.
+        // Right-click > Paste: no modifiers, but contextmenu fired recently → count it.
+        // Dictation / voice-to-text / OS assistive paste: no modifiers, no recent
+        //   contextmenu → skip counting. Let TipTap handle the insertion normally.
+        const hasKeyboardModifier = clipEvent.metaKey || clipEvent.ctrlKey;
+        const isRecentContextMenuPaste =
+          Date.now() - lastContextMenuTimeRef.current < CONTEXT_MENU_PASTE_WINDOW_MS;
 
-        if (isLikelySpeech) return false; // let TipTap insert it, but don't count it
+        const isDeliberatePaste = hasKeyboardModifier || isRecentContextMenuPaste;
+
+        if (!isDeliberatePaste) return false; // speech/dictation — insert but don't count
 
         const text = clipEvent.clipboardData?.getData("text/plain") ?? "";
         // Floor: pastes under 20 chars (≈3–4 words) can't meaningfully affect
@@ -206,7 +190,7 @@ export function Editor({
         return true;
       },
     }),
-    // All refs are stable objects — not deps.
+    // lastContextMenuTimeRef is a stable ref — not a dep.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     []
   );
