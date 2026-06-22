@@ -125,9 +125,10 @@ export function Editor({
     () => ({
       attributes: { class: "outline-none min-h-[60vh]" },
       handleDOMEvents: {
-        contextmenu: (_view: unknown, _event: Event) => {
-          // Record when the context menu was opened so that a subsequent
-          // right-click > Paste can be recognised as a deliberate user action.
+        // Record when the context menu was opened so that a subsequent
+        // right-click > Paste can be recognised as a deliberate user action.
+        // Parameters intentionally omitted — handler only needs the side-effect.
+        contextmenu: () => {
           lastContextMenuTimeRef.current = Date.now();
           return false; // do not prevent default
         },
