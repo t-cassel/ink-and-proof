@@ -87,6 +87,27 @@ export function Editor({
   // adding editor to its deps and re-instantiating on every render.
   const handleImageInsertRef = useRef<((file: File) => Promise<void>) | null>(null);
 
+  // ── Voice-to-text / dictation detection ───────────────────────────────
+  //
+  // A real user paste (Cmd+V / Ctrl+V / right-click > Paste) is always
+  // preceded by a keydown event on the editor within a short window.
+  // macOS Dictation, iOS/Android voice input, and Windows Speech Recognition
+  // all inject text via the paste pathway but WITHOUT a preceding keyboard
+  // gesture — they arrive as synthetic clipboard events.
+  //
+  // Strategy: record the timestamp of every keydown on the editor element.
+  // In handlePaste, if no keydown occurred within PASTE_KEYBOARD_WINDOW_MS,
+  // treat the paste as a non-keyboard (speech/dictation) insertion and skip
+  // counting it. 1 500 ms is generous for any real keyboard paste.
+  //
+  // Secondary signal: insertFromSpeech on the input event (Chrome/Edge/Safari
+  // support this; Firefox doesn't but handles dictation differently). When
+  // detected, we set isSpeechInputRef for an extra safety window.
+  const lastKeydownTimeRef = useRef<number>(0);
+  const isSpeechInputRef = useRef(false);
+  const speechClearTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const PASTE_KEYBOARD_WINDOW_MS = 1500;
+
   const [uploadStatus, setUploadStatus] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -105,6 +126,31 @@ export function Editor({
   const editorPropsConfig = useMemo(
     () => ({
       attributes: { class: "outline-none min-h-[60vh]" },
+      handleDOMEvents: {
+        keydown: (_view: unknown, event: Event) => {
+          // Record the time of every keydown so handlePaste can verify a real
+          // keyboard gesture preceded the paste. Only track keys that can
+          // trigger paste (V with meta/ctrl) — but recording all keydowns is
+          // harmless and simpler than filtering here.
+          void event; // suppress unused-var lint
+          lastKeydownTimeRef.current = Date.now();
+          return false; // do not prevent default
+        },
+        input: (_view: unknown, event: Event) => {
+          // insertFromSpeech is the spec-compliant signal for voice input.
+          // Chrome/Edge/Safari fire it; Firefox typically doesn't reach this
+          // path for dictation. Belt-and-suspenders alongside lastKeydownTime.
+          const inputEvent = event as InputEvent;
+          if (inputEvent.inputType === "insertFromSpeech") {
+            if (speechClearTimerRef.current) clearTimeout(speechClearTimerRef.current);
+            isSpeechInputRef.current = true;
+            speechClearTimerRef.current = setTimeout(() => {
+              isSpeechInputRef.current = false;
+            }, 16);
+          }
+          return false; // do not prevent default — let TipTap handle the insertion
+        },
+      },
       handlePaste(_view: unknown, event: Event) {
         const clipEvent = event as ClipboardEvent;
 
@@ -126,9 +172,23 @@ export function Editor({
           }
         }
 
-        // No image files — existing text paste behavior unchanged.
+        // Voice/dictation guard — two independent signals, either is sufficient:
+        // 1. insertFromSpeech was detected on the immediately preceding input event.
+        // 2. No keydown occurred within the keyboard-paste window (1 500 ms).
+        //    A real Cmd+V is always preceded by a keydown; dictation never is.
+        const msSinceKeydown = Date.now() - lastKeydownTimeRef.current;
+        const isLikelySpeech =
+          isSpeechInputRef.current ||
+          msSinceKeydown > PASTE_KEYBOARD_WINDOW_MS;
+
+        if (isLikelySpeech) return false; // let TipTap insert it, but don't count it
+
         const text = clipEvent.clipboardData?.getData("text/plain") ?? "";
-        if (text.length > 0) onPasteRef.current?.(text.length);
+        // Floor: pastes under 20 chars (≈3–4 words) can't meaningfully affect
+        // behavioral tier thresholds and are likely accidental or trivial.
+        if (text.length < 20) return false;
+
+        onPasteRef.current?.(text.length);
         return false;
       },
       handleDrop(_view: unknown, event: Event) {
@@ -146,7 +206,7 @@ export function Editor({
         return true;
       },
     }),
-    // Both refs are stable objects — not deps.
+    // All refs are stable objects — not deps.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     []
   );
