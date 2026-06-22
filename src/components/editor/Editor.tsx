@@ -91,7 +91,7 @@ export function Editor({
   // ── Voice-to-text / dictation detection ───────────────────────────────
   //
   // A real keyboard paste (Cmd+V on Mac, Ctrl+V on Win/Linux) always arrives
-  // with event.metaKey or event.ctrlKey set to true on the ClipboardEvent.
+  // with metaKey or ctrlKey set to true on the underlying event.
   //
   // macOS Dictation, iOS/Android voice input, and Windows Speech Recognition
   // all inject text through the paste pathway but as synthetic events with NO
@@ -100,9 +100,9 @@ export function Editor({
   // Right-click > Paste (context menu) also arrives without modifiers, so we
   // track a short window after contextmenu fires to allow those through too.
   //
-  // This is the most reliable signal available: it is intrinsic to the paste
-  // event itself and does not depend on timing or preceding event sequences.
-  // It does not interact with the Fn/microphone key used to activate Dictation.
+  // Note: TypeScript's DOM ClipboardEvent type omits metaKey/ctrlKey even
+  // though they exist at runtime (inherited from UIEvent). We read them via
+  // a cast to the broader UIEvent interface which does include them.
   const lastContextMenuTimeRef = useRef<number>(0);
   const CONTEXT_MENU_PASTE_WINDOW_MS = 3000; // generous: 3 s to right-click then select Paste
 
@@ -160,7 +160,11 @@ export function Editor({
         // Right-click > Paste: no modifiers, but contextmenu fired recently → count it.
         // Dictation / voice-to-text / OS assistive paste: no modifiers, no recent
         //   contextmenu → skip counting. Let TipTap handle the insertion normally.
-        const hasKeyboardModifier = clipEvent.metaKey || clipEvent.ctrlKey;
+        //
+        // TypeScript's ClipboardEvent type omits metaKey/ctrlKey; cast through
+        // KeyboardEvent (which shares the same modifier properties at runtime).
+        const e = event as unknown as KeyboardEvent;
+        const hasKeyboardModifier = e.metaKey || e.ctrlKey;
         const isRecentContextMenuPaste =
           Date.now() - lastContextMenuTimeRef.current < CONTEXT_MENU_PASTE_WINDOW_MS;
 
