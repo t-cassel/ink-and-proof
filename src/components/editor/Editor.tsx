@@ -110,6 +110,7 @@ export function Editor({
   // a cast to the broader UIEvent interface which does include them.
   const lastContextMenuTimeRef = useRef<number>(0);
   const CONTEXT_MENU_PASTE_WINDOW_MS = 3000; // generous: 3 s to right-click then select Paste
+  const lastHandledPasteTimestamp = useRef<number>(0);
 
   const [uploadStatus, setUploadStatus] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -194,6 +195,7 @@ export function Editor({
         // behavioral tier thresholds and are likely accidental or trivial.
         if (text.length < 20) return false;
 
+        lastHandledPasteTimestamp.current = Date.now();
         onPasteRef.current?.(text.length);
         return false;
       },
@@ -248,6 +250,30 @@ export function Editor({
     if (!editor || !editor.storage.figure) return;
     editor.storage.figure.resolveSrc = (path: string) =>
       onResolveImageSrcRef.current?.(path) ?? Promise.resolve(null);
+  }, [editor]);
+
+  // Native DOM paste listener — catches context-menu pastes (right-click → Paste)
+  // that bypass TipTap's handlePaste. Deduplicates against handlePaste via a
+  // 50ms timestamp window so a single paste is never counted twice.
+  useEffect(() => {
+    if (!editor) return;
+    const dom = editor.view.dom;
+    const onNativePaste = (event: Event) => {
+      const clipEvent = event as ClipboardEvent;
+      const items = clipEvent.clipboardData?.items;
+      if (items) {
+        const hasImage = Array.from(items).some(
+          (item) => item.kind === 'file' && item.type.startsWith('image/')
+        );
+        if (hasImage) return;
+      }
+      const text = clipEvent.clipboardData?.getData('text/plain') ?? '';
+      if (text.length < 20) return;
+      if (Date.now() - lastHandledPasteTimestamp.current <= 50) return;
+      onPasteRef.current?.(text.length);
+    };
+    dom.addEventListener('paste', onNativePaste);
+    return () => dom.removeEventListener('paste', onNativePaste);
   }, [editor]);
 
   // Validate → upload → insert figure. Uses onImageUploadRef and the current

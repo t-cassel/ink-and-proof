@@ -63,6 +63,7 @@ export function LinkPopover({ open, initialUrl, anchorRect, onConfirm, onCancel 
   useEffect(() => {
     if (!open) return;
     const onMouseDown = (e: MouseEvent) => {
+      if (e.button !== 0) return; // ignore right-clicks — user may be accessing context menu to paste
       if (!popoverRef.current?.contains(e.target as Node)) onCancelRef.current();
     };
     const onKey = (e: KeyboardEvent) => {
