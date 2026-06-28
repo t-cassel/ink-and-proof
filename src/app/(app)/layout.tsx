@@ -1,10 +1,27 @@
 import { AppHeader } from "@/components/AppHeader";
+import { createClient } from "@/lib/supabase/server";
 
-export default function AppLayout({
+export default async function AppLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  const supabase = createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+
+  // Retroactively claim an org seat for any signed-in user whose profile has no
+  // organization_id yet — covers users who signed up before their org was verified.
+  if (user) {
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("organization_id")
+      .eq("id", user.id)
+      .single();
+    if (!(profile as { organization_id: string | null } | null)?.organization_id) {
+      void Promise.resolve(supabase.rpc("ensure_org_membership"));
+    }
+  }
+
   return (
     <>
       <AppHeader />

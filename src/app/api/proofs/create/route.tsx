@@ -7,6 +7,7 @@ import { sendEmail } from "@/lib/email/resend";
 import ProofCreatedEmail from "@/lib/email/templates/ProofCreatedEmail";
 import { render } from "@react-email/render";
 import type { JSONContent } from "@tiptap/react";
+import { getEntitlement } from "@/lib/entitlement";
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "https://inkandproof.com";
 
@@ -29,18 +30,10 @@ export async function POST(req: Request) {
     } = await supabase.auth.getUser();
     if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
 
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("plan, proofs_total")
-      .eq("id", user.id)
-      .single();
-
-    if (
-      (profile as { plan: string; proofs_total: number } | null)?.plan === "free" &&
-      ((profile as { plan: string; proofs_total: number } | null)?.proofs_total ?? 0) >= 3
-    ) {
+    const entitlement = await getEntitlement(supabase, user.id);
+    if (!entitlement.unlimited && entitlement.freeProofsRemaining <= 0) {
       return Response.json(
-        { error: "You've used your 3 free proofs. Upgrade to Pro for unlimited proofs." },
+        { error: "You've used your 3 free proofs. Upgrade to Pro, or join your institution's plan, for unlimited proofs." },
         { status: 403 }
       );
     }

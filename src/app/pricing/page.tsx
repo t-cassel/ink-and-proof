@@ -2,6 +2,7 @@ export const dynamic = "force-dynamic";
 
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
+import { getEntitlement } from "@/lib/entitlement";
 import { UpgradeButton } from "./UpgradeButton";
 
 export default async function PricingPage() {
@@ -11,13 +12,14 @@ export default async function PricingPage() {
   } = await supabase.auth.getUser();
 
   let plan = "free";
+  let isOrgCovered = false;
+  let orgName: string | null = null;
+
   if (user) {
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("plan")
-      .eq("id", user.id)
-      .single();
-    plan = (profile as { plan: string } | null)?.plan ?? "free";
+    const entitlement = await getEntitlement(supabase, user.id);
+    plan = entitlement.source === "individual_paid" ? "paid" : "free";
+    isOrgCovered = entitlement.source === "organization";
+    orgName = entitlement.organization?.name ?? null;
   }
 
   const freeFeatures = [
@@ -93,7 +95,7 @@ export default async function PricingPage() {
                 </li>
               ))}
             </ul>
-            {plan === "free" ? (
+            {(plan === "free" && !isOrgCovered) ? (
               <div className="w-full text-center py-2 text-xs text-muted-foreground border border-border rounded-md">
                 Current plan
               </div>
@@ -119,7 +121,11 @@ export default async function PricingPage() {
                 </li>
               ))}
             </ul>
-            {plan === "paid" ? (
+            {isOrgCovered ? (
+              <div className="w-full text-center py-2 text-xs text-muted-foreground border border-border rounded-md">
+                Covered by {orgName ?? "your institution"}
+              </div>
+            ) : plan === "paid" ? (
               <Link
                 href="/account"
                 className="w-full inline-flex items-center justify-center rounded-md border border-border px-4 py-2 text-sm font-medium hover:bg-muted transition-colors"
@@ -138,6 +144,14 @@ export default async function PricingPage() {
             )}
           </div>
         </div>
+
+        {/* Organization plans link */}
+        <p className="mt-10 text-sm text-muted-foreground text-center">
+          For schools, departments, and teams — organization plans cover every writer under one bill.{" "}
+          <Link href="/organizations" className="underline underline-offset-2 hover:text-foreground transition-colors">
+            Learn more
+          </Link>
+        </p>
       </main>
     </div>
   );

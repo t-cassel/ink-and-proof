@@ -3,6 +3,7 @@ export const dynamic = "force-dynamic";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { getEntitlement } from "@/lib/entitlement";
 import { ManageButton } from "./ManageButton";
 import { ProfileForm } from "./ProfileForm";
 
@@ -19,7 +20,7 @@ export default async function AccountPage({
 
   const { data: profile } = await supabase
     .from("profiles")
-    .select("plan, stripe_customer_id, display_name, username, bio, substack_url, proofs_total")
+    .select("plan, stripe_customer_id, display_name, username, bio, substack_url, proofs_total, organization_id")
     .eq("id", user.id)
     .single();
 
@@ -31,11 +32,31 @@ export default async function AccountPage({
     bio: string | null;
     substack_url: string | null;
     proofs_total: number | null;
+    organization_id: string | null;
   } | null;
 
   const p = profile as ProfileRow;
   const plan = p?.plan ?? "free";
   const justUpgraded = typeof searchParams.session_id === "string";
+
+  const entitlement = await getEntitlement(supabase, user.id);
+  const isOrgCovered = entitlement.source === "organization";
+
+  // Check if the user is an org admin/owner (to show the admin link)
+  let orgAdminSlug: string | null = null;
+  if (isOrgCovered && entitlement.organization) {
+    const { data: membership } = await supabase
+      .from("organization_members")
+      .select("role")
+      .eq("user_id", user.id)
+      .eq("organization_id", entitlement.organization.id)
+      .eq("status", "active")
+      .maybeSingle();
+    const role = (membership as { role: string } | null)?.role;
+    if (role === "owner" || role === "admin") {
+      orgAdminSlug = entitlement.organization.slug;
+    }
+  }
 
   const siteUrl =
     process.env.NEXT_PUBLIC_SITE_URL ?? "https://inkandproof.com";
@@ -70,22 +91,38 @@ export default async function AccountPage({
             Plan
           </p>
           <div className="flex items-center gap-3">
-            <span className="text-sm font-medium">
-              {plan === "paid" ? "Pro" : "Free"}
-            </span>
-            {plan === "free" && (
-              <Link
-                href="/pricing"
-                className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground transition-colors"
-              >
-                Upgrade
-              </Link>
+            {isOrgCovered ? (
+              <span className="text-sm font-medium">
+                Covered by {entitlement.organization!.name}
+              </span>
+            ) : (
+              <>
+                <span className="text-sm font-medium">
+                  {plan === "paid" ? "Pro" : "Free"}
+                </span>
+                {plan === "free" && (
+                  <Link
+                    href="/pricing"
+                    className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground transition-colors"
+                  >
+                    Upgrade
+                  </Link>
+                )}
+              </>
             )}
           </div>
+          {isOrgCovered && orgAdminSlug && (
+            <Link
+              href={`/org/${orgAdminSlug}/admin`}
+              className="mt-1.5 inline-block text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground transition-colors"
+            >
+              Manage organization
+            </Link>
+          )}
         </div>
 
-        {/* Free proofs used — free plan only */}
-        {plan === "free" && (
+        {/* Free proofs used — free plan only, not org-covered */}
+        {!isOrgCovered && plan === "free" && (
           <div className="border-b border-border pb-6">
             <p className="text-xs text-muted-foreground uppercase tracking-wide mb-1">
               Free proofs used
@@ -94,8 +131,8 @@ export default async function AccountPage({
           </div>
         )}
 
-        {/* Billing — paid only */}
-        {plan === "paid" && (
+        {/* Billing — individual paid only */}
+        {!isOrgCovered && plan === "paid" && (
           <div className="border-b border-border pb-6">
             <p className="text-xs text-muted-foreground uppercase tracking-wide mb-3">
               Billing
@@ -120,7 +157,7 @@ export default async function AccountPage({
             )}
           </div>
 
-          {plan === "free" && (
+          {!isOrgCovered && plan === "free" && (
             <p className="text-xs text-muted-foreground mb-4">
               Set a username now. Your public archive page unlocks on{" "}
               <Link
