@@ -2,6 +2,27 @@ import { getStripe } from "@/lib/stripe";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type Stripe from "stripe";
 
+// Map a Stripe subscription status onto the values allowed by the
+// organizations.plan_status CHECK constraint. Anything that isn't clearly
+// active/trialing/past_due/pending is treated as canceled (no org coverage).
+function normalizeOrgStatus(
+  stripeStatus: string
+): "pending" | "active" | "trialing" | "past_due" | "canceled" {
+  switch (stripeStatus) {
+    case "active":
+      return "active";
+    case "trialing":
+      return "trialing";
+    case "past_due":
+      return "past_due";
+    case "incomplete":
+      return "pending";
+    default:
+      // unpaid, incomplete_expired, paused, canceled
+      return "canceled";
+  }
+}
+
 export async function POST(req: Request) {
   const body = await req.text();
   const sig = req.headers.get("stripe-signature");
@@ -45,7 +66,7 @@ export async function POST(req: Request) {
           const { error } = await admin
             .from("organizations")
             .update({
-              plan_status: subscription.status,
+              plan_status: normalizeOrgStatus(subscription.status),
               seat_limit: quantity,
               stripe_subscription_id: subscription.id,
             })
@@ -78,7 +99,7 @@ export async function POST(req: Request) {
           const { error } = await admin
             .from("organizations")
             .update({
-              plan_status: subscription.status,
+              plan_status: normalizeOrgStatus(subscription.status),
               seat_limit: quantity,
             })
             .eq("stripe_subscription_id", subscription.id);

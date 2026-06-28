@@ -18,7 +18,12 @@ export default async function AppLayout({
       .eq("id", user.id)
       .single();
     if (!(profile as { organization_id: string | null } | null)?.organization_id) {
-      void Promise.resolve(supabase.rpc("ensure_org_membership"));
+      // Await so the claim reliably completes before the serverless function is torn down.
+      try {
+        await supabase.rpc("ensure_org_membership");
+      } catch (err) {
+        console.error("[app/layout] ensure_org_membership failed:", err);
+      }
     }
   }
 
