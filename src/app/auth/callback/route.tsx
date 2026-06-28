@@ -18,6 +18,11 @@ export async function GET(request: Request) {
       console.error("[auth/callback] exchangeCodeForSession error:", sessionError);
     }
 
+    // Idempotent seat claim — runs after every confirmation. Never blocks the redirect.
+    if (session?.user) {
+      void Promise.resolve(supabase.rpc("ensure_org_membership"));
+    }
+
     const confirmedAt = session?.user?.email_confirmed_at;
     if (
       session?.user?.email &&
