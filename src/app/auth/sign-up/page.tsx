@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -16,6 +16,13 @@ const REQUIREMENTS = [
   { key: "special", label: "One special character (!@#$%^&*…)", test: (p: string) => /[^A-Za-z0-9]/.test(p) },
 ];
 
+type OrgLookup = {
+  matched: boolean;
+  orgName?: string;
+  seatsAvailable?: boolean;
+  joinMode?: "auto" | "approve";
+};
+
 export default function SignUpPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -23,11 +30,46 @@ export default function SignUpPage() {
   const [sentEmail, setSentEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
+  const [emailValue, setEmailValue] = useState("");
+  const [orgLookup, setOrgLookup] = useState<OrgLookup | null>(null);
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const checks = REQUIREMENTS.map((r) => ({ ...r, met: r.test(password) }));
   const allMet = checks.every((c) => c.met);
   const passwordsMatch = password.length > 0 && password === confirm;
   const canSubmit = allMet && passwordsMatch && !loading;
+
+  useEffect(() => {
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+
+    const atIndex = emailValue.indexOf("@");
+    if (atIndex === -1) {
+      setOrgLookup(null);
+      return;
+    }
+
+    const domain = emailValue.slice(atIndex + 1).toLowerCase().trim();
+    if (!domain || !domain.includes(".")) {
+      setOrgLookup(null);
+      return;
+    }
+
+    debounceRef.current = setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/org/lookup?domain=${encodeURIComponent(domain)}`);
+        if (res.ok) {
+          const data = (await res.json()) as OrgLookup;
+          setOrgLookup(data.matched ? data : null);
+        }
+      } catch {
+        // Lookup failure is silent — sign-up still works normally
+      }
+    }, 600);
+
+    return () => {
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+    };
+  }, [emailValue]);
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -79,7 +121,12 @@ export default function SignUpPage() {
             autoComplete="email"
             required
             placeholder="you@example.com"
+            value={emailValue}
+            onChange={(e) => setEmailValue(e.target.value)}
           />
+          {orgLookup?.matched && (
+            <OrgNotice lookup={orgLookup} />
+          )}
         </Field>
 
         <div className="space-y-1.5">
@@ -148,6 +195,23 @@ export default function SignUpPage() {
         </Link>
       </p>
     </div>
+  );
+}
+
+function OrgNotice({ lookup }: { lookup: OrgLookup }) {
+  if (!lookup.matched || !lookup.orgName) return null;
+
+  let message: string;
+  if (!lookup.seatsAvailable) {
+    message = `${lookup.orgName}'s plan is currently full. You can still use the free tier, or ask your administrator to add seats.`;
+  } else if (lookup.joinMode === "approve") {
+    message = `${lookup.orgName} provides Ink & Proof to approved members. You'll be added once an administrator approves your account.`;
+  } else {
+    message = `${lookup.orgName} covers Ink & Proof for its members. You won't be charged.`;
+  }
+
+  return (
+    <p className="mt-1.5 text-xs text-stone-500 leading-relaxed">{message}</p>
   );
 }
 

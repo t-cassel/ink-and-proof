@@ -484,6 +484,7 @@ export default function Home() {
             {[
               { label: "How it works", href: "/how-it-works" },
               { label: "Pricing", href: "/pricing" },
+              { label: "For organizations", href: "/organizations" },
               { label: "Changelog", href: "/changelog" },
               { label: "Contact", href: "/contact" },
               { label: "Sign in", href: "/auth/sign-in" },

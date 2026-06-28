@@ -11,11 +11,13 @@ export function Footer() {
         textAlign: "center",
       }}
     >
-      <nav style={{ display: "inline-flex", gap: 24 }}>
+      <nav style={{ display: "inline-flex", gap: 24, flexWrap: "wrap", justifyContent: "center" }}>
         {[
           { label: "Contact", href: "/contact" },
           { label: "How It Works", href: "/how-it-works" },
           { label: "Changelog", href: "/changelog" },
+          { label: "Terms", href: "/terms" },
+          { label: "Enterprise Terms", href: "/terms/organizations" },
         ].map((link) => (
           <Link
             key={link.href}
