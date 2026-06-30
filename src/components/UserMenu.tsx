@@ -84,7 +84,7 @@ export function UserMenu({ username, displayName, email, orgSlug }: Props) {
           >
             Account
           </Link>
-          {orgSlug && (
+          {orgSlug ? (
             <Link
               href={`/org/${orgSlug}/admin`}
               role="menuitem"
@@ -92,6 +92,15 @@ export function UserMenu({ username, displayName, email, orgSlug }: Props) {
               className="block px-4 py-2 text-sm text-stone-800 hover:bg-stone-50 transition-colors"
             >
               Organization
+            </Link>
+          ) : (
+            <Link
+              href="/organizations"
+              role="menuitem"
+              onClick={() => setOpen(false)}
+              className="block px-4 py-2 text-sm text-stone-800 hover:bg-stone-50 transition-colors"
+            >
+              Organizations
             </Link>
           )}
           <Link
