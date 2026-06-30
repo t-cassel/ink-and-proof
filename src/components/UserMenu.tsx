@@ -8,9 +8,10 @@ interface Props {
   username: string | null;
   displayName: string | null;
   email: string;
+  orgSlug?: string | null;
 }
 
-export function UserMenu({ username, displayName, email }: Props) {
+export function UserMenu({ username, displayName, email, orgSlug }: Props) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -83,6 +84,16 @@ export function UserMenu({ username, displayName, email }: Props) {
           >
             Account
           </Link>
+          {orgSlug && (
+            <Link
+              href={`/org/${orgSlug}/admin`}
+              role="menuitem"
+              onClick={() => setOpen(false)}
+              className="block px-4 py-2 text-sm text-stone-800 hover:bg-stone-50 transition-colors"
+            >
+              Organization
+            </Link>
+          )}
           <Link
             href="/how-it-works"
             role="menuitem"

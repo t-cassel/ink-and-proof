@@ -15,6 +15,7 @@ export function Footer() {
         {[
           { label: "Contact", href: "/contact" },
           { label: "How It Works", href: "/how-it-works" },
+          { label: "For Organizations", href: "/organizations" },
           { label: "Changelog", href: "/changelog" },
           { label: "Terms", href: "/terms" },
           { label: "Enterprise Terms", href: "/terms/organizations" },

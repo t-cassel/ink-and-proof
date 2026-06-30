@@ -16,27 +16,6 @@ function resolveBaseUrl(req: Request): string {
   throw new Error("Unable to resolve base URL");
 }
 
-function slugify(name: string): string {
-  return name
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 48);
-}
-
-function randomSuffix(): string {
-  return Math.random().toString(36).slice(2, 6);
-}
-
-async function uniqueSlug(admin: ReturnType<typeof createAdminClient>, base: string): Promise<string> {
-  for (let i = 0; i < 8; i++) {
-    const candidate = `${base}-${randomSuffix()}`;
-    const { data } = await admin.from("organizations").select("id").eq("slug", candidate).maybeSingle();
-    if (!data) return candidate;
-  }
-  return `${base}-${Date.now().toString(36)}`;
-}
-
 export async function POST(req: Request) {
   if (!process.env.STRIPE_ORG_PRICE_ID) {
     return Response.json({ error: "Organization plans are not available yet." }, { status: 503 });
@@ -90,7 +69,10 @@ export async function POST(req: Request) {
     const admin = createAdminClient();
     const baseUrl = resolveBaseUrl(req);
 
-    // Check domain isn't already claimed
+    // Fast-fail UX check: is this domain already claimed by an existing org?
+    // Domain rows are now only ever created *after* successful payment (see
+    // fulfillOrgCheckout), so a hit here always means a real, paid org — never
+    // a leftover from an abandoned checkout.
     const { data: existingDomain } = await admin
       .from("organization_domains")
       .select("id")
@@ -100,71 +82,37 @@ export async function POST(req: Request) {
       return Response.json({ error: "That domain is already registered with another organization." }, { status: 409 });
     }
 
-    const slug = await uniqueSlug(admin, slugify(name.trim()));
-
-    // Create Stripe customer for the org
-    const customer = await getStripe().customers.create({
-      email: billingEmail as string,
-      metadata: { type: "org", created_by: user.id },
-    });
-
     const now = new Date().toISOString();
 
-    // Insert org row
-    const { data: org, error: orgError } = await admin
-      .from("organizations")
-      .insert({
-        name: (name as string).trim(),
-        slug,
-        org_type: orgType as string,
-        seat_limit: 0, // set by webhook after payment
-        seats_used: 0, // owner does not consume a seat
-        join_mode: "auto",
-        billing_email: billingEmail as string,
-        stripe_customer_id: customer.id,
-        plan_status: "pending",
-        tou_version: touVersion as string,
-        tou_accepted_at: now,
-        tou_accepted_by: user.id,
-        created_by: user.id,
-      })
-      .select("id, slug")
-      .single();
-
-    if (orgError || !org) {
-      console.error("[org/checkout] org insert error:", orgError);
-      return Response.json({ error: "Failed to create organization." }, { status: 500 });
-    }
-
-    // Insert owner membership (owners do not consume a seat; seats_used stays 0)
-    await admin.from("organization_members").insert({
-      organization_id: org.id,
-      user_id: user.id,
-      role: "owner",
-      status: "active",
-      joined_at: now,
-    });
-
-    // Cover the owner immediately
-    await admin.from("profiles").update({ organization_id: org.id }).eq("id", user.id);
-
-    // Insert unverified primary domain with a verification token
-    await admin.from("organization_domains").insert({
-      organization_id: org.id,
-      domain,
-      verified: false,
-      verification_token: crypto.randomUUID(),
-    });
-
-    // Create Stripe Checkout Session
+    // Create the Checkout Session ONLY. No org, owner, domain, or Stripe customer
+    // rows are written here — all of that happens after payment in
+    // fulfillOrgCheckout, keyed off the resulting subscription. If the user
+    // abandons payment, nothing is left behind and the domain stays available.
+    //
+    // We omit `customer` so Stripe creates the customer at completion (an
+    // abandoned session therefore creates no customer either), and carry every
+    // field needed to build the org in session metadata.
     const session = await getStripe().checkout.sessions.create({
-      customer: customer.id,
       mode: "subscription",
       payment_method_types: ["card"],
       line_items: [{ price: process.env.STRIPE_ORG_PRICE_ID!, quantity: seatCount }],
-      metadata: { type: "org", organization_id: org.id },
-      client_reference_id: org.id,
-      success_url: `${baseUrl}/org/${org.slug}/admin?welcome=1`,
+      customer_email: billingEmail,
+      client_reference_id: user.id,
+      metadata: {
+        type: "org",
+        org_name: name.trim(),
+        org_type: orgType as string,
+        primary_domain: domain,
+        billing_email: billingEmail,
+        seats: String(seatCount),
+        tou_version: touVersion,
+        tou_accepted_at: now,
+        created_by: user.id,
+      },
+      subscription_data: {
+        metadata: { type: "org" },
+      },
+      success_url: `${baseUrl}/organizations/welcome?session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${baseUrl}/organizations/register`,
     });
 

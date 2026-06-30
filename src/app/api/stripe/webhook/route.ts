@@ -1,27 +1,7 @@
 import { getStripe } from "@/lib/stripe";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { fulfillOrgCheckout, normalizeOrgStatus } from "@/lib/org/fulfill";
 import type Stripe from "stripe";
-
-// Map a Stripe subscription status onto the values allowed by the
-// organizations.plan_status CHECK constraint. Anything that isn't clearly
-// active/trialing/past_due/pending is treated as canceled (no org coverage).
-function normalizeOrgStatus(
-  stripeStatus: string
-): "pending" | "active" | "trialing" | "past_due" | "canceled" {
-  switch (stripeStatus) {
-    case "active":
-      return "active";
-    case "trialing":
-      return "trialing";
-    case "past_due":
-      return "past_due";
-    case "incomplete":
-      return "pending";
-    default:
-      // unpaid, incomplete_expired, paused, canceled
-      return "canceled";
-  }
-}
 
 export async function POST(req: Request) {
   const body = await req.text();
@@ -51,30 +31,9 @@ export async function POST(req: Request) {
         const session = event.data.object as Stripe.Checkout.Session;
 
         if (session.metadata?.type === "org") {
-          const orgId = session.metadata.organization_id;
-          if (!orgId || !session.subscription) break;
-
-          const stripe = getStripe();
-          const subscription = await stripe.subscriptions.retrieve(session.subscription as string);
-          const quantity = subscription.items.data[0]?.quantity ?? 0;
-
-          // Copy org metadata onto the subscription so future subscription events route correctly
-          await stripe.subscriptions.update(subscription.id, {
-            metadata: { type: "org", organization_id: orgId },
-          });
-
-          const { error } = await admin
-            .from("organizations")
-            .update({
-              plan_status: normalizeOrgStatus(subscription.status),
-              seat_limit: quantity,
-              stripe_subscription_id: subscription.id,
-            })
-            .eq("id", orgId);
-
-          if (error) {
-            console.error("[stripe/webhook] failed to activate org:", error);
-          }
+          // Org rows are created only after payment, idempotently. The success
+          // page may call this too; whichever runs first creates the org.
+          await fulfillOrgCheckout(session);
         } else if (session.mode === "subscription" && session.subscription) {
           // Individual subscriber flow
           const customerId = session.customer as string;

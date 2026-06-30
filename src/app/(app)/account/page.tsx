@@ -141,6 +141,25 @@ export default async function AccountPage({
           </div>
         )}
 
+        {/* Organization plans — shown only to individuals not already org-covered */}
+        {!isOrgCovered && (
+          <div className="border-b border-border pb-6">
+            <p className="text-xs text-muted-foreground uppercase tracking-wide mb-1">
+              Organizations
+            </p>
+            <p className="text-sm text-muted-foreground leading-relaxed">
+              Writing with a team or institution?{" "}
+              <Link
+                href="/organizations"
+                className="text-foreground underline underline-offset-2 hover:text-muted-foreground transition-colors"
+              >
+                Ink &amp; Proof offers organization plans
+              </Link>{" "}
+              — one bill covers every writer.
+            </p>
+          </div>
+        )}
+
         {/* Profile */}
         <div>
           <div className="flex items-baseline justify-between mb-4">
