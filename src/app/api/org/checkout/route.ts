@@ -22,6 +22,7 @@ export async function POST(req: Request) {
   }
 
   const SEAT_CAP = parseInt(process.env.ORG_SELF_SERVE_SEAT_CAP ?? "50", 10);
+  const SEAT_FLOOR = parseInt(process.env.ORG_SELF_SERVE_SEAT_FLOOR ?? "3", 10);
 
   try {
     const supabase = createClient();
@@ -53,14 +54,18 @@ export async function POST(req: Request) {
       return Response.json({ error: "That looks like a personal email provider. Please use your institution's domain." }, { status: 400 });
     }
     const seatCount = parseInt(String(seats), 10);
-    if (!Number.isInteger(seatCount) || seatCount < 1) {
-      return Response.json({ error: "Seats must be a positive integer." }, { status: 400 });
+    if (!Number.isInteger(seatCount) || seatCount < SEAT_FLOOR) {
+      return Response.json({ error: `Self-serve organizations require at least ${SEAT_FLOOR} seats. For a smaller team, individual Pro accounts are the better fit.` }, { status: 400 });
     }
     if (seatCount > SEAT_CAP) {
       return Response.json({ error: `For more than ${SEAT_CAP} seats, please use the invoicing path.`, code: "use_invoicing" }, { status: 400 });
     }
     if (typeof billingEmail !== "string" || !billingEmail.includes("@")) {
       return Response.json({ error: "A billing email is required." }, { status: 400 });
+    }
+    const billingEmailDomain = billingEmail.split("@")[1]?.toLowerCase().trim() ?? "";
+    if (billingEmailDomain !== domain) {
+      return Response.json({ error: "Billing email must use the organization's primary domain." }, { status: 400 });
     }
     if (typeof touVersion !== "string" || !touVersion) {
       return Response.json({ error: "Terms of Use acceptance is required." }, { status: 400 });

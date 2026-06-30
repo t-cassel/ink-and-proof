@@ -1,1 +1,1 @@
-export const TOU_VERSION = "enterprise-v1.0";
+export const TOU_VERSION = "enterprise-v1.1";
