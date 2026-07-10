@@ -1,4 +1,4 @@
-import { getStripe } from "@/lib/stripe";
+import { getStripe, fulfillIndividualCheckout } from "@/lib/stripe";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { fulfillOrgCheckout, normalizeOrgStatus } from "@/lib/org/fulfill";
 import type Stripe from "stripe";
@@ -34,16 +34,10 @@ export async function POST(req: Request) {
           // Org rows are created only after payment, idempotently. The success
           // page may call this too; whichever runs first creates the org.
           await fulfillOrgCheckout(session);
-        } else if (session.mode === "subscription" && session.subscription) {
-          // Individual subscriber flow
-          const customerId = session.customer as string;
-          const { error } = await admin
-            .from("profiles")
-            .update({ plan: "paid" })
-            .eq("stripe_customer_id", customerId);
-          if (error) {
-            console.error("[stripe/webhook] failed to set plan=paid:", error);
-          }
+        } else {
+          // Individual subscriber flow. The /account success page may call
+          // this too; whichever runs first flips the plan.
+          await fulfillIndividualCheckout(session);
         }
         break;
       }

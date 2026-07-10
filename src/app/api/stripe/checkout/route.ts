@@ -64,6 +64,7 @@ export async function POST(req: Request) {
       mode: "subscription",
       payment_method_types: ["card"],
       line_items: [{ price: process.env.STRIPE_PRICE_ID!, quantity: 1 }],
+      client_reference_id: user.id,
       success_url: `${baseUrl}/account?session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${baseUrl}/pricing`,
     });

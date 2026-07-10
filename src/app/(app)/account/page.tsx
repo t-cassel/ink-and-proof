@@ -4,6 +4,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getEntitlement } from "@/lib/entitlement";
+import { getStripe, fulfillIndividualCheckout } from "@/lib/stripe";
 import { ManageButton } from "./ManageButton";
 import { ProfileForm } from "./ProfileForm";
 
@@ -36,8 +37,38 @@ export default async function AccountPage({
   } | null;
 
   const p = profile as ProfileRow;
-  const plan = p?.plan ?? "free";
-  const justUpgraded = typeof searchParams.session_id === "string";
+  let plan = p?.plan ?? "free";
+  let justUpgraded = false;
+
+  // Reconcile a just-completed Checkout Session in case the webhook is
+  // delayed or never lands (see fulfillIndividualCheckout in lib/stripe.ts).
+  // Idempotent and cheap: a no-op once plan is already 'paid'. We verify
+  // client_reference_id matches the signed-in user before trusting the
+  // session, so a copied/guessed session_id from someone else's checkout
+  // can't be used to mark this account paid.
+  const sessionId =
+    typeof searchParams.session_id === "string" ? searchParams.session_id : null;
+  if (sessionId && plan !== "paid") {
+    try {
+      const session = await getStripe().checkout.sessions.retrieve(sessionId);
+      if (session.client_reference_id === user.id) {
+        const fulfilled = await fulfillIndividualCheckout(session);
+        if (fulfilled) {
+          plan = "paid";
+          justUpgraded = true;
+        }
+      } else {
+        console.error(
+          "[account] session_id client_reference_id mismatch; skipping reconciliation"
+        );
+      }
+    } catch (err) {
+      console.error("[account] checkout session reconciliation failed:", err);
+    }
+  } else if (sessionId) {
+    // Webhook already landed (plan is already paid) — still show the banner.
+    justUpgraded = true;
+  }
 
   const entitlement = await getEntitlement(supabase, user.id);
   const isOrgCovered = entitlement.source === "organization";
