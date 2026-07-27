@@ -52,7 +52,12 @@
       "Bash(git *)",
       "mcp__claude_ai_Supabase__list_projects",
       "mcp__claude_ai_Supabase__apply_migration",
-      "mcp__claude_ai_Supabase__execute_sql"
+      "mcp__claude_ai_Supabase__execute_sql",
+      "Bash(rg -n \"tier\" supabase/migrations/*.sql)",
+      "Bash(git -C /Users/trist/Documents/ink-and-proof-folder/ink-and-proof status --short)",
+      "Bash(git -C /Users/trist/Documents/ink-and-proof-folder/ink-and-proof diff --stat)",
+      "Bash(git -C /Users/trist/Documents/ink-and-proof-folder/ink-and-proof diff .claude/settings.local.json)",
+      "Bash(git -C /Users/trist/Documents/ink-and-proof-folder/ink-and-proof check-ignore .claude/settings.local.json)"
     ]
   }
 }
