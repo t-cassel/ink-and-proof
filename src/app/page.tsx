@@ -69,7 +69,7 @@ const FAQS = [
   },
   {
     q: "$8/month for a badge — is that worth it?",
-    a: "The free tier covers three Proofs a month, which is enough for most writers. Pro is for writers publishing regularly who want an author archive page and unlimited Proofs. Whether it's worth it depends on how much you value the signal — we're not going to oversell that.",
+    a: "The free tier includes three Proofs — enough to see whether the credential is worth it to you. Pro is for writers publishing regularly who want an author archive page and unlimited Proofs. Whether it's worth it depends on how much you value the signal — we're not going to oversell that.",
   },
 ];
 

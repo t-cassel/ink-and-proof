@@ -4,6 +4,8 @@ import { useState, useEffect, useMemo, useRef } from "react";
 import { Dialog } from "@base-ui/react/dialog";
 import { Button } from "@/components/ui/button";
 import { computeTier, type TierResult, type FailReason } from "@/lib/proof/computeTier";
+import { resolveTier } from "@/lib/proof/resolveTier";
+import { TIER_LABELS } from "@/lib/proof/format";
 import { createClient } from "@/lib/supabase/client";
 import { countWords, isValidTiptapDoc } from "@/lib/content-utils";
 import type { JSONContent } from "@tiptap/react";
@@ -62,22 +64,20 @@ export function PublishDialog({ draftId, onFlushSession, onResumeSession, userPl
   // behavioral result so the display updates immediately without a useEffect.
   const displayTier = useMemo(() => {
     if (!tierResult) return null;
-    const behavioralPassed = !tierResult.failReasons || tierResult.failReasons.length === 0;
+    // Resolve the final tier the same way the server will, so the preview label
+    // always matches the tier that ends up persisted and signed.
+    const resolved = resolveTier(tierResult.tier, aiDisclosure);
+    const label = TIER_LABELS[resolved] ?? resolved;
 
+    // Disclosed drafting forces human_directed by disclosure, not behavior — show
+    // the explanatory note rather than (possibly absent) behavioral fail reasons.
     if (aiDisclosure.drafting) {
-      return { label: "Human-Directed", failReasons: null, explanation: "AI was used for writing or drafting." };
+      return { label, failReasons: null, explanation: "AI was used for writing or drafting." };
     }
-    if (aiDisclosure.editing) {
-      return behavioralPassed
-        ? { label: "AI-Assisted Editing", failReasons: null, explanation: null }
-        : { label: "Human-Directed", failReasons: tierResult.failReasons ?? null, explanation: null };
-    }
-    if (aiDisclosure.research || aiDisclosure.factcheck) {
-      return behavioralPassed
-        ? { label: "AI-Assisted Research", failReasons: null, explanation: null }
-        : { label: "Human-Directed", failReasons: tierResult.failReasons ?? null, explanation: null };
-    }
-    return { label: tierResult.tier, failReasons: tierResult.failReasons ?? null, explanation: null };
+    // When the result lands on human_directed because the behavioral gate failed,
+    // surface those reasons so the writer understands the downgrade.
+    const failReasons = resolved === "human_directed" ? tierResult.failReasons ?? null : null;
+    return { label, failReasons, explanation: null };
   }, [tierResult, aiDisclosure]);
 
   useEffect(() => {

@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { computeTier } from "@/lib/proof/computeTier";
+import { resolveTier } from "@/lib/proof/resolveTier";
 import { signProof, type CanonicalProof } from "@/lib/proof/sign";
 import { countWords, isValidTiptapDoc } from "@/lib/content-utils";
 import { TIER_LABELS, TIER_DEFINITIONS } from "@/lib/proof/format";
@@ -101,6 +102,13 @@ export async function POST(req: Request) {
 
     const resolvedPasteContext = pasteFlag.triggered ? largePasteContext : null;
 
+    // Reconcile the behavioral tier with the author's AI disclosure. computeTier
+    // only yields "Human-Written"/"Human-Directed"; resolveTier folds in the
+    // disclosure (research/editing → ai_* tiers, drafting → human_directed) to
+    // produce the single tier value we both sign and store, so the persisted
+    // tier can never contradict the disclosed AI use.
+    const dbTier = resolveTier(tier, aiDisclosure);
+
     const now = new Date().toISOString();
     const id = crypto.randomUUID();
     const publicId = crypto.randomUUID();
@@ -125,7 +133,7 @@ export async function POST(req: Request) {
       methodology_version: "1.1",
       public_id: publicId,
       session_count: sessionCount,
-      tier,
+      tier: dbTier,
       title: draft.title ?? "Untitled",
       total_duration_seconds: totalDurationSeconds,
       user_display_name: displayName,
@@ -138,12 +146,6 @@ export async function POST(req: Request) {
       console.error("[proofs/create] signing failed:", err);
       return Response.json({ error: "Couldn't generate your proof. Please try again." }, { status: 500 });
     }
-
-    const TIER_TO_DB: Record<string, string> = {
-      "Human-Written": "written_by_hand",
-      "Human-Directed": "human_directed",
-    };
-    const dbTier = TIER_TO_DB[tier] ?? tier;
 
     const proofInsertPayload = {
       id,

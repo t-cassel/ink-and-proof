@@ -19,8 +19,10 @@ export interface SignalSummary {
   editDensity: number | null;
 }
 
+export type BehavioralTier = "Human-Written" | "Human-Directed";
+
 export interface TierResult {
-  tier: "Human-Written" | "Human-Directed";
+  tier: BehavioralTier;
   editDensity: number | null;
   pasteFlag: PasteFlag;
   failReasons?: FailReason[];
