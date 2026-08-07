@@ -96,7 +96,16 @@ Run it once from the Actions tab after pushing to confirm HTTP 200.
 ## Checking on it
 
 ```sql
--- Healthy: age under 12h, ping_count climbing, last_source varying
+-- START HERE. One row per layer, with staleness. A layer that has stopped
+-- shows an age far larger than its schedule; a layer that never worked is
+-- absent entirely.
+select * from public.keepalive_status order by source;
+--  source         | last_seen            | age
+--  pg_cron        | ...                  | < 6h    expected
+--  vercel_cron    | ...                  | < 24h   expected
+--  github_actions | ...                  | < 12h   expected (if installed)
+
+-- Aggregate heartbeat
 select last_ping_at, ping_count, last_source, now() - last_ping_at as age
 from public.keepalive;
 
@@ -111,8 +120,9 @@ select id, status_code, error_msg, created
 from net._http_response order by id desc limit 10;
 ```
 
-If `last_source` only ever reads `pg_cron`, layers 2 and 3 are not working —
-check `CRON_SECRET` and the GitHub secrets before assuming the deploy is fine.
+If `keepalive_status` is missing a row for `vercel_cron` or `github_actions`,
+that layer has never successfully run. Don't infer this from `last_source` —
+the 6-hourly `pg_cron` job overwrites it and will mask a dead layer.
 
 A scheduled Cowork task (`supabase-keepalive-check`) reads this table every
 Monday at 09:00 and reports if the heartbeat has gone stale.
