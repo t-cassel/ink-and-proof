@@ -1,0 +1,41 @@
+name: Supabase keepalive
+
+# Third layer of the anti-pause setup. Independent of both Vercel and the
+# database's own pg_cron, so a failure in either does not take the whole
+# thing down.
+#
+# Caveat worth knowing: GitHub disables scheduled workflows in repositories
+# with no commit activity for 60 days, and emails the repo owner when it does.
+# The workflow_dispatch trigger below lets you re-enable it with one click.
+
+on:
+  schedule:
+    - cron: '40 3 * * *'   # 03:40 UTC daily
+    - cron: '40 15 * * *'  # 15:40 UTC daily
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping keepalive RPC
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          set -euo pipefail
+
+          code=$(curl -sS -o /tmp/ping.json -w '%{http_code}' \
+            -X POST "$SUPABASE_URL/rest/v1/rpc/keepalive_ping" \
+            -H "apikey: $SUPABASE_ANON_KEY" \
+            -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
+            -H "Content-Type: application/json" \
+            -d '{"source":"github_actions"}')
+
+          echo "HTTP $code"
+          cat /tmp/ping.json
+
+          if [ "$code" != "200" ]; then
+            echo "::error::keepalive ping failed with HTTP $code"
+            exit 1
+          fi
