@@ -54,11 +54,13 @@ function ResetPasswordForm() {
     const { error } = await supabase.auth.updateUser({ password });
     if (error) {
       const lower = error.message.toLowerCase();
-      setError(
-        lower.includes("same") || lower.includes("different")
-          ? "Your new password must be different from your current one."
-          : "Couldn't update your password. Please try again."
-      );
+      if (lower.includes("same") || lower.includes("different")) {
+        setError("Your new password must be different from your current one.");
+      } else if (lower.includes("password")) {
+        setError(error.message);
+      } else {
+        setError("Couldn't update your password. Please try again.");
+      }
     } else {
       router.push("/drafts");
     }
@@ -87,10 +89,11 @@ function ResetPasswordForm() {
               id="password"
               type="password"
               required
-              minLength={8}
+              minLength={10}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
             />
+            <p className="text-xs text-stone-500">At least 10 characters.</p>
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="confirm">Confirm password</Label>
@@ -98,7 +101,7 @@ function ResetPasswordForm() {
               id="confirm"
               type="password"
               required
-              minLength={8}
+              minLength={10}
               value={confirm}
               onChange={(e) => setConfirm(e.target.value)}
             />

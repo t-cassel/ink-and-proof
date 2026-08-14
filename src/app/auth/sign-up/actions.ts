@@ -13,6 +13,9 @@ function friendlySignUpError(message: string): string {
   if (lower.includes("too many requests") || lower.includes("rate limit")) {
     return "Too many attempts. Please wait a few minutes and try again.";
   }
+  if (lower.includes("password")) {
+    return message;
+  }
   return "Couldn't create your account. Please try again.";
 }
 

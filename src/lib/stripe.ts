@@ -1,5 +1,9 @@
 import Stripe from "stripe";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { sendEmail } from "@/lib/email/resend";
+import ProUpgradeEmail from "@/lib/email/templates/ProUpgradeEmail";
+import { render } from "@react-email/render";
+import { createElement } from "react";
 
 let stripeInstance: Stripe | null = null;
 
@@ -43,14 +47,50 @@ export async function fulfillIndividualCheckout(
   if (!customerId) return false;
 
   const admin = createAdminClient();
-  const { error } = await admin
+
+  // Atomic, race-safe transition check: only the caller that actually flips
+  // plan free -> paid gets a row back. Whichever of (webhook, success page)
+  // runs first sends the confirmation email; the other is a silent no-op.
+  const { data: transitioned, error } = await admin
     .from("profiles")
     .update({ plan: "paid" })
-    .eq("stripe_customer_id", customerId);
+    .eq("stripe_customer_id", customerId)
+    .neq("plan", "paid")
+    .select("id, display_name")
+    .maybeSingle();
 
   if (error) {
     console.error("[fulfillIndividualCheckout] failed to set plan=paid:", error);
     return false;
   }
-  return true;
+
+  if (transitioned) {
+    const row = transitioned as { id: string; display_name: string | null };
+    try {
+      const { data: userData } = await admin.auth.admin.getUserById(row.id);
+      const email = userData?.user?.email;
+      if (email) {
+        const html = await render(
+          createElement(ProUpgradeEmail, {
+            name: row.display_name ?? undefined,
+            siteUrl: process.env.NEXT_PUBLIC_SITE_URL ?? "https://inkandproof.com",
+          })
+        );
+        await sendEmail({ to: email, subject: "You're on Ink & Proof Pro", html });
+      }
+    } catch (err) {
+      console.error("[fulfillIndividualCheckout] failed to send Pro upgrade email:", err);
+    }
+    return true;
+  }
+
+  // No row transitioned — either already paid (other caller won the race, or
+  // a prior session already fulfilled this) or no matching customer at all.
+  const { data: existing } = await admin
+    .from("profiles")
+    .select("plan")
+    .eq("stripe_customer_id", customerId)
+    .maybeSingle();
+
+  return (existing as { plan: string } | null)?.plan === "paid";
 }

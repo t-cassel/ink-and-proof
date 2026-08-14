@@ -9,7 +9,7 @@ import { signUp } from "./actions";
 import { FormError } from "@/components/ui/form-error";
 
 const REQUIREMENTS = [
-  { key: "length", label: "At least 8 characters", test: (p: string) => p.length >= 8 },
+  { key: "length", label: "At least 10 characters", test: (p: string) => p.length >= 10 },
   { key: "upper", label: "One uppercase letter", test: (p: string) => /[A-Z]/.test(p) },
   { key: "lower", label: "One lowercase letter", test: (p: string) => /[a-z]/.test(p) },
   { key: "number", label: "One number", test: (p: string) => /[0-9]/.test(p) },
@@ -139,7 +139,7 @@ export default function SignUpPage() {
             required
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            placeholder="8+ characters"
+            placeholder="10+ characters"
           />
           {password.length > 0 && (
             <ul className="mt-2 space-y-1">
