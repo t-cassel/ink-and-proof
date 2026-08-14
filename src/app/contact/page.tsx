@@ -1,19 +1,12 @@
 import type { Metadata } from "next";
 import { ContactForm } from "@/components/ContactForm";
+import { SiteHeader } from "@/components/site/SiteHeader";
+import { SiteFooter } from "@/components/site/SiteFooter";
+import { SERIF, tk } from "@/components/site/tokens";
 
 export const metadata: Metadata = {
   title: "Contact — Ink & Proof",
   description: "Get in touch with the Ink & Proof team.",
-};
-
-const SERIF = `var(--font-lora), 'Charter', 'Iowan Old Style', Palatino, Georgia, serif`;
-
-const tk = {
-  bg: "#FAF8F3",
-  ink: "#1A1A1A",
-  muted: "#4A453C",
-  dim: "#6B6358",
-  hairline: "#DDD6C5",
 };
 
 export default function ContactPage() {
@@ -24,15 +17,18 @@ export default function ContactPage() {
         fontFamily: SERIF,
         color: tk.ink,
         minHeight: "100vh",
-        padding: "80px 32px 120px",
+        display: "flex",
+        flexDirection: "column",
       }}
     >
-      <div style={{ maxWidth: 680, margin: "0 auto" }}>
+      <SiteHeader />
+
+      <main style={{ flex: 1, maxWidth: 680, width: "100%", margin: "0 auto", padding: "72px 32px 104px" }}>
         <h1
           style={{
             fontFamily: SERIF,
             fontSize: 32,
-            fontWeight: 400,
+            fontWeight: 500,
             letterSpacing: "-0.01em",
             color: tk.ink,
             marginTop: 0,
@@ -59,7 +55,9 @@ export default function ContactPage() {
         </p>
 
         <ContactForm />
-      </div>
+      </main>
+
+      <SiteFooter />
     </div>
   );
 }

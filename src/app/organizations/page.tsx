@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getStripe } from "@/lib/stripe";
+import { SiteHeader } from "@/components/site/SiteHeader";
+import { SiteFooter } from "@/components/site/SiteFooter";
 import { ContactForm } from "./ContactForm";
 
 export const metadata: Metadata = {
@@ -9,7 +11,8 @@ export const metadata: Metadata = {
 };
 
 const SERIF = `var(--font-lora), 'Charter', 'Iowan Old Style', Palatino, Georgia, serif`;
-const SANS = `system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+// Body text follows the brand serif everywhere on public pages.
+const SANS = SERIF;
 
 const tk = {
   bg: "#FAF8F3",
@@ -53,6 +56,7 @@ export default async function OrganizationsPage() {
             to be notified.
           </p>
         </main>
+        <SiteFooter />
       </div>
     );
   }
@@ -202,36 +206,13 @@ export default async function OrganizationsPage() {
         <ContactForm />
       </section>
 
-      {/* Footer */}
-      <footer style={{ borderTop: `0.5px solid ${tk.hairline}`, padding: "20px 32px", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" as const, gap: 12 }}>
-        <span style={{ fontFamily: SANS, fontSize: 11, letterSpacing: "0.2em", textTransform: "uppercase" as const, color: tk.dim }}>Ink &amp; Proof</span>
-        <nav style={{ display: "flex", gap: 20 }}>
-          {[
-            { label: "Terms", href: "/terms" },
-            { label: "Enterprise Terms", href: "/terms/organizations" },
-            { label: "How it works", href: "/how-it-works" },
-            { label: "Contact", href: "/contact" },
-          ].map((l) => (
-            <Link key={l.href} href={l.href} className="org-nav-link" style={{ fontFamily: SANS, fontSize: 13, color: tk.dim, textDecoration: "none" }}>{l.label}</Link>
-          ))}
-        </nav>
-      </footer>
+      <SiteFooter />
     </div>
   );
 }
 
 function Nav() {
-  return (
-    <header style={{ position: "sticky" as const, top: 0, zIndex: 20, backgroundColor: tk.bg, borderBottom: `0.5px solid ${tk.hairline}`, padding: "0 32px", height: 56, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-      <Link href="/" style={{ fontFamily: SERIF, fontSize: 16, fontWeight: 500, color: tk.ink, textDecoration: "none", letterSpacing: "0.01em" }}>
-        Ink &amp; Proof
-      </Link>
-      <nav style={{ display: "flex", gap: 24 }}>
-        <Link href="/pricing" className="org-nav-link" style={{ fontFamily: SANS, fontSize: 14, color: tk.dim, textDecoration: "none" }}>Pricing</Link>
-        <Link href="/auth/sign-in" className="org-nav-link" style={{ fontFamily: SANS, fontSize: 14, color: tk.dim, textDecoration: "none" }}>Sign in</Link>
-      </nav>
-    </header>
-  );
+  return <SiteHeader />;
 }
 
 function SectionLabel({ children }: { children: React.ReactNode }) {

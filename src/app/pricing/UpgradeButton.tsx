@@ -33,7 +33,18 @@ export function UpgradeButton() {
       <button
         onClick={handleUpgrade}
         disabled={loading}
-        className="w-full inline-flex items-center justify-center rounded-md bg-foreground text-background px-4 py-2 text-sm font-medium hover:opacity-90 transition-opacity disabled:opacity-50"
+        className="site-btn w-full disabled:opacity-50"
+        style={{
+          fontFamily: "var(--font-lora), Georgia, serif",
+          fontSize: 15,
+          fontWeight: 500,
+          backgroundColor: "#1A1A1A",
+          color: "#FAF8F3",
+          padding: "11px 16px",
+          borderRadius: 3,
+          letterSpacing: "0.02em",
+          cursor: loading ? "default" : "pointer",
+        }}
       >
         {loading ? "Redirecting…" : "Upgrade to Pro"}
       </button>

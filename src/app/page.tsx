@@ -1,23 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { SiteHeader } from "@/components/site/SiteHeader";
+import { SiteFooter } from "@/components/site/SiteFooter";
+import { SERIF, tk } from "@/components/site/tokens";
 
 export const metadata: Metadata = {
   title: "Ink & Proof — Verified Human Writing",
   description:
     "A verified human-writing record for serious writers. Know how your work was made. Let your readers know too.",
 };
-
-const SERIF = `var(--font-lora), 'Charter', 'Iowan Old Style', Palatino, Georgia, serif`;
-
-const tk = {
-  bg:       "#FAF8F3",
-  ink:      "#1A1A1A",
-  muted:    "#4A453C",
-  dim:      "#6B6358",
-  ghost:    "#8E867A",
-  hairline: "#DDD6C5",
-  rule:     "#B4AC9A",
-} as const;
 
 // ─── Copy data ──────────────────────────────────────────────────────────────
 
@@ -104,7 +95,7 @@ function StartCTA({ large = false }: { large?: boolean }) {
     >
       <Link
         href="/auth/sign-up"
-        className="cta-btn"
+        className="site-btn"
         style={{
           display: "inline-block",
           fontFamily: SERIF,
@@ -135,6 +126,93 @@ function StartCTA({ large = false }: { large?: boolean }) {
   );
 }
 
+function ProofSpecimen() {
+  return (
+    <figure
+      style={{
+        margin: "44px auto 4px",
+        maxWidth: 380,
+        border: `0.5px solid ${tk.rule}`,
+        borderRadius: 4,
+        padding: "30px 28px 20px",
+        textAlign: "center",
+        backgroundColor: "#FCFBF7",
+        boxShadow: "0 1px 2px rgba(26, 26, 26, 0.04)",
+      }}
+    >
+      {/* Nib mark */}
+      <svg
+        width={20}
+        height={22}
+        viewBox="14 14 36 40"
+        aria-hidden="true"
+        style={{ display: "inline-block", color: tk.ink }}
+      >
+        <path
+          fill="currentColor"
+          fillRule="evenodd"
+          d="M18 18 L46 18 C46 30 40 44 32 52 C24 44 18 30 18 18 Z M28.6 28 A3.4 3.4 0 1 1 35.4 28 A3.4 3.4 0 1 1 28.6 28 Z M31 31 L33 31 L33 50 L31 50 Z"
+        />
+      </svg>
+
+      <div
+        style={{
+          marginTop: 14,
+          fontSize: 11,
+          fontWeight: 500,
+          letterSpacing: "0.24em",
+          textTransform: "uppercase",
+          color: tk.ink,
+        }}
+      >
+        Written by Hand
+      </div>
+
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 10,
+          margin: "14px 0",
+        }}
+      >
+        <div style={{ width: 36, height: 0.5, backgroundColor: tk.rule }} />
+        <span style={{ fontSize: 9, color: tk.ghost }}>◇</span>
+        <div style={{ width: 36, height: 0.5, backgroundColor: tk.rule }} />
+      </div>
+
+      <div style={{ fontSize: 12.5, color: tk.dim, lineHeight: 2 }}>
+        <div>3 sessions&ensp;·&ensp;4 h 12 m&ensp;·&ensp;62% edit density</div>
+        <div>Methodology v1.0&ensp;·&ensp;Cryptographically signed</div>
+        <div
+          style={{
+            fontSize: 11,
+            color: tk.ghost,
+            letterSpacing: "0.08em",
+            marginTop: 2,
+          }}
+        >
+          a41f 20c9 7d1b 8e3b … 9c2e
+        </div>
+      </div>
+
+      <figcaption
+        style={{
+          marginTop: 16,
+          paddingTop: 14,
+          borderTop: `0.5px solid ${tk.hairline}`,
+          fontSize: 11.5,
+          fontStyle: "italic",
+          color: tk.ghost,
+        }}
+      >
+        A Proof, as readers see it.
+      </figcaption>
+    </figure>
+  );
+}
+
 // ─── Page ────────────────────────────────────────────────────────────────────
 
 export default function Home() {
@@ -145,12 +223,8 @@ export default function Home() {
           __html: `
         summary { list-style: none; }
         summary::-webkit-details-marker { display: none; }
-        .faq-icon::before { content: '+'; font-size: 17px; font-weight: 300; }
+        .faq-icon::before { content: '+'; font-size: 17px; font-weight: 300; transition: transform 0.2s ease; display: inline-block; }
         details[open] .faq-icon::before { content: '−'; }
-        .cta-btn { transition: opacity 0.15s ease; }
-        .cta-btn:hover { opacity: 0.75; }
-        .nav-link { transition: opacity 0.15s ease; }
-        .nav-link:hover { opacity: 0.6; }
       `,
         }}
       />
@@ -165,59 +239,7 @@ export default function Home() {
       >
 
         {/* ── Navigation ────────────────────────────────── */}
-        <header
-          style={{
-            position: "sticky",
-            top: 0,
-            zIndex: 20,
-            backgroundColor: tk.bg,
-            borderBottom: `0.5px solid ${tk.hairline}`,
-            padding: "0 32px",
-            height: 56,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-          }}
-        >
-          <span
-            style={{
-              fontSize: 12,
-              fontWeight: 500,
-              letterSpacing: "0.22em",
-              textTransform: "uppercase",
-              color: tk.ink,
-            }}
-          >
-            Ink &amp; Proof
-          </span>
-
-          <nav style={{ display: "flex", alignItems: "center", gap: 28 }}>
-            <Link
-              href="/auth/sign-in"
-              className="nav-link"
-              style={{ fontSize: 14, color: tk.dim, textDecoration: "none" }}
-            >
-              Sign in
-            </Link>
-            <Link
-              href="/auth/sign-up"
-              className="cta-btn"
-              style={{
-                fontSize: 13,
-                fontWeight: 500,
-                backgroundColor: tk.ink,
-                color: tk.bg,
-                padding: "8px 18px",
-                borderRadius: 3,
-                textDecoration: "none",
-                letterSpacing: "0.03em",
-                fontFamily: SERIF,
-              }}
-            >
-              Start for free
-            </Link>
-          </nav>
-        </header>
+        <SiteHeader />
 
         {/* ── Hero ──────────────────────────────────────── */}
         <section
@@ -245,7 +267,7 @@ export default function Home() {
             Your writing, verified.{" "}
             <br className="hidden sm:block" />
             <span style={{ color: tk.muted }}>
-              So readers know the difference.
+              So readers know the&nbsp;difference.
             </span>
           </h1>
 
@@ -335,21 +357,46 @@ export default function Home() {
               >
                 {vp.body}
               </p>
+
+              {/* The one visual the brand owns: a specimen of a Proof */}
+              {vp.num === "02" && <ProofSpecimen />}
             </div>
           ))}
         </div>
 
-        {/* ── Mid-page CTA ──────────────────────────────── */}
+        {/* ── Mid-page interlude: quiet pointer to the methodology ── */}
         <section
           style={{
             maxWidth: 680,
             margin: "0 auto",
-            padding: "72px 32px",
+            padding: "56px 32px",
             textAlign: "center",
             borderBottom: `0.5px solid ${tk.hairline}`,
           }}
         >
-          <StartCTA />
+          <p
+            style={{
+              fontSize: 17,
+              fontStyle: "italic",
+              color: tk.muted,
+              margin: 0,
+              lineHeight: 1.7,
+            }}
+          >
+            The methodology is public, versioned, and readable in ten minutes.{" "}
+            <Link
+              href="/how-it-works"
+              className="site-link"
+              style={{
+                color: tk.ink,
+                textDecoration: "underline",
+                textUnderlineOffset: 3,
+                textDecorationColor: tk.rule,
+              }}
+            >
+              Read how a Proof is made&nbsp;→
+            </Link>
+          </p>
         </section>
 
         {/* ── FAQ ──────────────────────────────────────── */}
@@ -457,53 +504,7 @@ export default function Home() {
         </section>
 
         {/* ── Footer ───────────────────────────────────── */}
-        <footer
-          style={{
-            borderTop: `0.5px solid ${tk.hairline}`,
-            padding: "20px 32px",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            flexWrap: "wrap" as const,
-            gap: 12,
-          }}
-        >
-          <span
-            style={{
-              fontSize: 11,
-              fontWeight: 500,
-              letterSpacing: "0.2em",
-              textTransform: "uppercase",
-              color: tk.dim,
-            }}
-          >
-            Ink &amp; Proof
-          </span>
-
-          <nav style={{ display: "flex", gap: 24 }}>
-            {[
-              { label: "How it works", href: "/how-it-works" },
-              { label: "Pricing", href: "/pricing" },
-              { label: "For organizations", href: "/organizations" },
-              { label: "Changelog", href: "/changelog" },
-              { label: "Contact", href: "/contact" },
-              { label: "Sign in", href: "/auth/sign-in" },
-            ].map((link) => (
-              <Link
-                key={link.href}
-                href={link.href}
-                className="nav-link"
-                style={{
-                  fontSize: 13,
-                  color: tk.dim,
-                  textDecoration: "none",
-                }}
-              >
-                {link.label}
-              </Link>
-            ))}
-          </nav>
-        </footer>
+        <SiteFooter />
 
       </div>
     </>

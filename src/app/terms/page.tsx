@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { SiteHeader } from "@/components/site/SiteHeader";
+import { SiteFooter } from "@/components/site/SiteFooter";
 
 export const metadata: Metadata = {
   title: "Terms of Use — Ink & Proof",
@@ -7,7 +9,8 @@ export const metadata: Metadata = {
 };
 
 const SERIF = `var(--font-lora), 'Charter', Georgia, serif`;
-const SANS = `system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+// Legal body follows the brand serif, like every other public page.
+const SANS = SERIF;
 
 const tk = {
   bg: "#FAF8F3",
@@ -20,11 +23,7 @@ const tk = {
 export default function TermsPage() {
   return (
     <div style={{ backgroundColor: tk.bg, minHeight: "100vh" }}>
-      <header style={{ borderBottom: `0.5px solid ${tk.hairline}`, padding: "0 32px", height: 56, display: "flex", alignItems: "center" }}>
-        <Link href="/" style={{ fontFamily: SERIF, fontSize: 16, fontWeight: 500, color: tk.ink, textDecoration: "none" }}>
-          Ink &amp; Proof
-        </Link>
-      </header>
+      <SiteHeader />
 
       <main style={{ maxWidth: 720, margin: "0 auto", padding: "56px 32px 80px", fontFamily: SANS, color: tk.ink, lineHeight: 1.8, fontSize: 15 }}>
         <h1 style={{ fontFamily: SERIF, fontSize: 28, fontWeight: 500, margin: "0 0 8px" }}>Terms of Use</h1>
@@ -206,6 +205,7 @@ export default function TermsPage() {
           <Link href="/terms/organizations" style={{ color: tk.ink, textDecoration: "underline" }}>Enterprise Terms of Use</Link>.
         </p>
       </main>
+      <SiteFooter />
     </div>
   );
 }

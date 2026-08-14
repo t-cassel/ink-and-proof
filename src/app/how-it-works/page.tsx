@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { TableOfContents } from "./TableOfContents";
 import styles from "./how-it-works.module.css";
-import { AppHeader } from "@/components/AppHeader";
+import { SiteHeader } from "@/components/site/SiteHeader";
+import { SiteFooter } from "@/components/site/SiteFooter";
 
 export const metadata: Metadata = {
   title: "How It Works — Ink & Proof",
@@ -11,7 +11,6 @@ export const metadata: Metadata = {
 };
 
 const SERIF = `var(--font-lora), 'Charter', 'Iowan Old Style', Palatino, Georgia, serif`;
-const SANS = `system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
 
 const tk = {
   bg: "#FAF8F3",
@@ -89,36 +88,8 @@ const observations = [
 export default function HowItWorksPage() {
   return (
     <>
-      <AppHeader />
       <div style={{ minHeight: "100vh", backgroundColor: tk.bg, color: tk.primary }}>
-      {/* Header strip */}
-      <header style={{ borderBottom: `0.5px solid ${tk.hairline}` }}>
-        <div
-          style={{
-            maxWidth: 960,
-            margin: "0 auto",
-            padding: "14px 24px",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-          }}
-        >
-          <Link
-            href="/"
-            style={{
-              fontFamily: SANS,
-              fontSize: 11,
-              fontWeight: 500,
-              letterSpacing: "0.22em",
-              textTransform: "uppercase",
-              color: tk.primary,
-              textDecoration: "none",
-            }}
-          >
-            Ink &amp; Proof
-          </Link>
-        </div>
-      </header>
+      <SiteHeader />
 
       {/* Page title */}
       <div
@@ -130,8 +101,9 @@ export default function HowItWorksPage() {
       >
         <p
           style={{
-            fontFamily: SANS,
+            fontFamily: SERIF,
             fontSize: 11,
+            fontWeight: 500,
             letterSpacing: "0.18em",
             textTransform: "uppercase",
             color: tk.muted2,
@@ -142,14 +114,14 @@ export default function HowItWorksPage() {
         </p>
         <h1
           style={{
-            fontFamily: SANS,
-            fontSize: "clamp(26px, 4vw, 38px)",
-            fontWeight: 600,
-            letterSpacing: "-0.02em",
-            lineHeight: 1.15,
+            fontFamily: SERIF,
+            fontSize: "clamp(28px, 4vw, 40px)",
+            fontWeight: 500,
+            letterSpacing: "-0.01em",
+            lineHeight: 1.2,
             color: tk.primary,
             margin: "0 0 32px",
-            maxWidth: 480,
+            maxWidth: 520,
           }}
         >
           Ink &amp; Proof Methodology
@@ -207,7 +179,7 @@ export default function HowItWorksPage() {
                 >
                   <p
                     style={{
-                      fontFamily: SANS,
+                      fontFamily: SERIF,
                       fontSize: 13,
                       fontWeight: 600,
                       letterSpacing: "0.02em",
@@ -293,7 +265,7 @@ export default function HowItWorksPage() {
                 >
                   <span
                     style={{
-                      fontFamily: SANS,
+                      fontFamily: SERIF,
                       fontSize: 13,
                       fontWeight: 600,
                       color: tk.primary,
@@ -398,7 +370,7 @@ export default function HowItWorksPage() {
               <div>
                 <p
                   style={{
-                    fontFamily: SANS,
+                    fontFamily: SERIF,
                     fontSize: 11,
                     fontWeight: 600,
                     letterSpacing: "0.14em",
@@ -433,7 +405,7 @@ export default function HowItWorksPage() {
               <div>
                 <p
                   style={{
-                    fontFamily: SANS,
+                    fontFamily: SERIF,
                     fontSize: 11,
                     fontWeight: 600,
                     letterSpacing: "0.14em",
@@ -513,42 +485,30 @@ export default function HowItWorksPage() {
         </aside>
       </div>
 
-      {/* Version footer */}
-      <footer style={{ borderTop: `0.5px solid ${tk.hairline}` }}>
+      {/* Version note */}
+      <div style={{ borderTop: `0.5px solid ${tk.hairline}` }}>
         <div
           style={{
             maxWidth: 960,
             margin: "0 auto",
-            padding: "20px 24px",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
+            padding: "18px 24px",
           }}
         >
           <p
             style={{
-              fontFamily: SANS,
-              fontSize: 12,
+              fontFamily: SERIF,
+              fontStyle: "italic",
+              fontSize: 13,
               color: tk.muted2,
               margin: 0,
             }}
           >
             Methodology version 1.0 &mdash; published May 16, 2026
           </p>
-          <Link
-            href="/"
-            style={{
-              fontFamily: SANS,
-              fontSize: 11,
-              letterSpacing: "0.12em",
-              color: tk.muted2,
-              textDecoration: "none",
-            }}
-          >
-            ← Ink &amp; Proof
-          </Link>
         </div>
-      </footer>
+      </div>
+
+      <SiteFooter />
     </div>
     </>
   );

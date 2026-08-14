@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { AppHeader } from "@/components/AppHeader";
+import { SiteHeader } from "@/components/site/SiteHeader";
+import { SiteFooter } from "@/components/site/SiteFooter";
 import { CHANGELOG } from "@/lib/changelog";
 import type { ChangeType } from "@/lib/changelog";
 
@@ -63,37 +63,9 @@ function BadgeLabel({ type }: { type: ChangeType }) {
 export default function ChangelogPage() {
   return (
     <>
-      <AppHeader />
       <div style={{ minHeight: "100vh", backgroundColor: tk.bg, color: tk.primary }}>
 
-        {/* Header strip */}
-        <header style={{ borderBottom: `0.5px solid ${tk.hairline}` }}>
-          <div
-            style={{
-              maxWidth: 960,
-              margin: "0 auto",
-              padding: "14px 24px",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-            }}
-          >
-            <Link
-              href="/"
-              style={{
-                fontFamily: SANS,
-                fontSize: 11,
-                fontWeight: 500,
-                letterSpacing: "0.22em",
-                textTransform: "uppercase",
-                color: tk.primary,
-                textDecoration: "none",
-              }}
-            >
-              Ink &amp; Proof
-            </Link>
-          </div>
-        </header>
+        <SiteHeader />
 
         {/* Page title */}
         <div
@@ -105,8 +77,9 @@ export default function ChangelogPage() {
         >
           <p
             style={{
-              fontFamily: SANS,
+              fontFamily: SERIF,
               fontSize: 11,
+              fontWeight: 500,
               letterSpacing: "0.18em",
               textTransform: "uppercase",
               color: tk.muted2,
@@ -117,11 +90,11 @@ export default function ChangelogPage() {
           </p>
           <h1
             style={{
-              fontFamily: SANS,
-              fontSize: "clamp(26px, 4vw, 38px)",
-              fontWeight: 600,
-              letterSpacing: "-0.02em",
-              lineHeight: 1.15,
+              fontFamily: SERIF,
+              fontSize: "clamp(28px, 4vw, 40px)",
+              fontWeight: 500,
+              letterSpacing: "-0.01em",
+              lineHeight: 1.2,
               color: tk.primary,
               margin: "0 0 32px",
             }}
@@ -172,7 +145,7 @@ export default function ChangelogPage() {
               {/* Version + date label */}
               <p
                 style={{
-                  fontFamily: SANS,
+                  fontFamily: SERIF,
                   fontSize: 11,
                   letterSpacing: "0.14em",
                   textTransform: "uppercase",
@@ -186,7 +159,7 @@ export default function ChangelogPage() {
               {/* Release title — sectionHeading style */}
               <h2
                 style={{
-                  fontFamily: SANS,
+                  fontFamily: SERIF,
                   fontSize: 11,
                   fontWeight: 600,
                   letterSpacing: "0.18em",
@@ -263,42 +236,7 @@ export default function ChangelogPage() {
           ))}
         </div>
 
-        {/* Footer */}
-        <footer style={{ borderTop: `0.5px solid ${tk.hairline}` }}>
-          <div
-            style={{
-              maxWidth: 960,
-              margin: "0 auto",
-              padding: "20px 24px",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-            }}
-          >
-            <p
-              style={{
-                fontFamily: SANS,
-                fontSize: 12,
-                color: tk.muted2,
-                margin: 0,
-              }}
-            >
-              Updated with every release
-            </p>
-            <Link
-              href="/"
-              style={{
-                fontFamily: SANS,
-                fontSize: 11,
-                letterSpacing: "0.12em",
-                color: tk.muted2,
-                textDecoration: "none",
-              }}
-            >
-              ← Ink &amp; Proof
-            </Link>
-          </div>
-        </footer>
+        <SiteFooter />
 
       </div>
     </>

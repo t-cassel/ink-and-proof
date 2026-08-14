@@ -265,3 +265,52 @@
   float: left;
   height: 0;
 }
+/* ── Public-site shared styles (SiteHeader / SiteFooter / marketing pages) ── */
+
+/* Warm, brand-toned text selection */
+::selection {
+  background-color: #E8E2D2;
+  color: #1A1A1A;
+}
+
+/* Quiet link hover: settle to ink rather than fading out */
+.site-link {
+  transition: color 0.15s ease, opacity 0.15s ease;
+}
+.site-link:hover {
+  color: #1A1A1A !important;
+}
+
+/* Primary button: deepen on hover, give on press */
+.site-btn {
+  transition: background-color 0.18s ease, transform 0.12s ease;
+}
+.site-btn:hover {
+  background-color: #35322C !important;
+}
+.site-btn:active {
+  transform: translateY(1px);
+}
+
+/* Visible-but-warm keyboard focus */
+.site-link:focus-visible,
+.site-btn:focus-visible {
+  outline: 1.5px solid #B4AC9A;
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
+/* Hide secondary nav items on narrow screens */
+@media (max-width: 640px) {
+  .site-nav-wide {
+    display: none;
+  }
+}
+
+/* Details/summary reset used by FAQ accordions on marketing pages */
+summary.site-faq {
+  list-style: none;
+}
+summary.site-faq::-webkit-details-marker {
+  display: none;
+}

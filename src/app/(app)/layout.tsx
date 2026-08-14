@@ -1,4 +1,5 @@
 import { AppHeader } from "@/components/AppHeader";
+import { Footer } from "@/components/Footer";
 import { createClient } from "@/lib/supabase/server";
 
 export default async function AppLayout({
@@ -31,6 +32,7 @@ export default async function AppLayout({
     <>
       <AppHeader />
       {children}
+      <Footer />
     </>
   );
 }
